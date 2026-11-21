@@ -1,13 +1,13 @@
 #[cfg(target_os = "android")]
 mod android;
 mod app;
-mod insets;
 mod engine;
 mod fmt;
+mod insets;
 #[cfg(target_os = "android")]
 mod scanner;
-mod skin;
 mod screens;
+mod skin;
 mod state;
 mod ui;
 
@@ -18,17 +18,10 @@ pub use app::app;
 fn android_main(droid_app: winit::platform::android::activity::AndroidApp) {
     use freya::{
         android::AndroidPlugin,
-        prelude::{
-            LaunchConfig,
-            WindowConfig,
-            launch,
-        },
+        prelude::{LaunchConfig, WindowConfig, launch},
     };
     use freya_winit::renderer::NativeEvent;
-    use winit::{
-        event_loop::EventLoop,
-        platform::android::EventLoopBuilderExtAndroid,
-    };
+    use winit::{event_loop::EventLoop, platform::android::EventLoopBuilderExtAndroid};
 
     android_logger::init_once(
         android_logger::Config::default().with_max_level(log::LevelFilter::Info),

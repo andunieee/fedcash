@@ -1,25 +1,10 @@
-use freya::{
-    icons::lucide,
-    prelude::*,
-    router::*,
-};
+use freya::{icons::lucide, prelude::*, router::*};
 
 use crate::{
     engine::Engine,
     screens::*,
-    state::{
-        Handoff,
-        PendingFlow,
-        Refresh,
-    },
-    ui::{
-        ACCENT,
-        NEGATIVE,
-        icon,
-        notice,
-        palette,
-        use_wide,
-    },
+    state::{Handoff, PendingFlow, Refresh},
+    ui::{ACCENT, NEGATIVE, icon, notice, palette, use_wide},
 };
 
 /// Extra breathing room under the nav tabs. On Android the system bar insets are
@@ -86,7 +71,8 @@ fn default_dir() -> std::path::PathBuf {
             std::env::var_os("XDG_DATA_HOME").map(|d| std::path::PathBuf::from(d).join("fedcash"))
         })
         .or_else(|| {
-            std::env::var_os("HOME").map(|d| std::path::PathBuf::from(d).join(".local/share/fedcash"))
+            std::env::var_os("HOME")
+                .map(|d| std::path::PathBuf::from(d).join(".local/share/fedcash"))
         })
         .unwrap_or_else(|| std::path::PathBuf::from("fedcash-data"))
 }
@@ -117,7 +103,10 @@ pub fn app() -> impl IntoElement {
             .theme_background()
             .padding(24.)
             .center()
-            .child(notice(format!("The wallet could not start: {error}"), NEGATIVE))
+            .child(notice(
+                format!("The wallet could not start: {error}"),
+                NEGATIVE,
+            ))
             .into_element(),
     }
 }
@@ -152,7 +141,9 @@ impl Route {
     /// The tab a screen belongs to.
     fn tab(&self) -> Route {
         match self {
-            Route::Deposit | Route::Withdraw | Route::SendEcash | Route::ReceiveEcash => Route::Home,
+            Route::Deposit | Route::Withdraw | Route::SendEcash | Route::ReceiveEcash => {
+                Route::Home
+            }
             Route::Order => Route::Pay,
             other => other.clone(),
         }
@@ -302,8 +293,16 @@ impl Component for NavItem {
                 .child(
                     label()
                         .font_size(15.)
-                        .font_weight(if active { FontWeight::BOLD } else { FontWeight::NORMAL })
-                        .color(if active { colors.text_primary } else { colors.text_secondary })
+                        .font_weight(if active {
+                            FontWeight::BOLD
+                        } else {
+                            FontWeight::NORMAL
+                        })
+                        .color(if active {
+                            colors.text_primary
+                        } else {
+                            colors.text_secondary
+                        })
                         .text(self.label),
                 )
         } else {

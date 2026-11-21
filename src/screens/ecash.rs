@@ -1,10 +1,6 @@
 use freya::prelude::*;
 
-use crate::{
-    fmt,
-    state::Handoff,
-    ui::*,
-};
+use crate::{fmt, state::Handoff, ui::*};
 
 const PRESETS: &[u64] = &[100, 1_000, 5_000, 21_000];
 

@@ -131,7 +131,14 @@ impl Engine {
                 };
                 let mut details = vec![("Payment hash", t.payment_hash.0.clone())];
                 if !t.route.is_empty() {
-                    details.push(("Route", format!("{} hop{}", t.route.len(), if t.route.len() == 1 { "" } else { "s" })));
+                    details.push((
+                        "Route",
+                        format!(
+                            "{} hop{}",
+                            t.route.len(),
+                            if t.route.len() == 1 { "" } else { "s" }
+                        ),
+                    ));
                 }
                 details.extend(t.error.map(|v| ("Error", v)));
                 details.extend(t.hop_error.map(|v| ("Failed hop", v)));

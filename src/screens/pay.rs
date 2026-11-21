@@ -1,19 +1,9 @@
-use freya::{
-    animation::*,
-    clipboard::Clipboard,
-    icons::lucide,
-    prelude::*,
-    router::RouterContext,
-};
+use freya::{animation::*, clipboard::Clipboard, icons::lucide, prelude::*, router::RouterContext};
 
 use crate::{
     app::Route,
     fmt,
-    state::{
-        FlowRequest,
-        Handoff,
-        PendingFlow,
-    },
+    state::{FlowRequest, Handoff, PendingFlow},
     ui::*,
 };
 
@@ -43,11 +33,14 @@ fn classify(raw: &str) -> Scanned {
         Scanned::Invite(text.to_owned())
     } else if lower.starts_with("lightning:")
         || lower.starts_with("lnurl")
-        || ["lnbc", "lntb", "lnbcrt", "lntbs"].iter().any(|p| lower.starts_with(p))
+        || ["lnbc", "lntb", "lnbcrt", "lntbs"]
+            .iter()
+            .any(|p| lower.starts_with(p))
     {
         Scanned::Lightning
     } else if lower.starts_with("bitcoin:")
-        || (["bc1", "tb1", "bcrt1"].iter().any(|p| lower.starts_with(p)) && !text.contains(['/', '.']))
+        || (["bc1", "tb1", "bcrt1"].iter().any(|p| lower.starts_with(p))
+            && !text.contains(['/', '.']))
     {
         Scanned::Address(text.to_owned())
     } else {
@@ -88,7 +81,9 @@ impl Component for PayScreen {
                                 input.set(String::new());
                                 bump(refresh);
                             }
-                            message.set(Some(outcome.map(|sats| format!("Received {}", fmt::sats(sats)))));
+                            message.set(Some(
+                                outcome.map(|sats| format!("Received {}", fmt::sats(sats))),
+                            ));
                             busy.set(false);
                         });
                     }
@@ -103,14 +98,17 @@ impl Component for PayScreen {
                         let _ = RouterContext::get().push(Route::Withdraw);
                     }
                     Scanned::Lightning => message.set(Some(Err(
-                        "This wallet does not pay over Lightning: ask for a Cassis order instead.".into(),
+                        "This wallet does not pay over Lightning: ask for a Cassis order instead."
+                            .into(),
                     ))),
                     Scanned::Order(text) => {
                         busy.set(true);
                         let engine = engine.clone();
                         spawn(async move {
                             let resolved = engine
-                                .run(async move { freya_cop::resolve(&text).await.map_err(|e| e.to_string()) })
+                                .run(async move {
+                                    freya_cop::resolve(&text).await.map_err(|e| e.to_string())
+                                })
                                 .await;
                             match resolved {
                                 Ok(uri) => {
@@ -146,7 +144,11 @@ impl Component for PayScreen {
                 let _ = refresh();
                 let engine = engine.clone();
                 async move {
-                    let mut flows = engine.db().cop_sessions().all().map_err(|e| e.to_string())?;
+                    let mut flows = engine
+                        .db()
+                        .cop_sessions()
+                        .all()
+                        .map_err(|e| e.to_string())?;
                     flows.sort_by_key(|f| std::cmp::Reverse(f.last_opened));
                     flows.truncate(8);
                     Ok::<_, String>(flows)
@@ -160,7 +162,10 @@ impl Component for PayScreen {
                 .filter_map(|flow| {
                     let uri = freya_cop::CopUri::parse(&flow.uri).ok()?;
                     let session = flow.id.0.clone();
-                    let title = flow.name.clone().unwrap_or_else(|| fmt::short(&uri.endpoint));
+                    let title = flow
+                        .name
+                        .clone()
+                        .unwrap_or_else(|| fmt::short(&uri.endpoint));
                     let colors = palette();
                     Some(
                         rect()
@@ -256,12 +261,20 @@ impl Component for PayScreen {
 
         let orders: Element = if recent_rows.is_empty() {
             if wide {
-                section("Recent orders", empty_state("Orders you open are listed here.")).into_element()
+                section(
+                    "Recent orders",
+                    empty_state("Orders you open are listed here."),
+                )
+                .into_element()
             } else {
                 rect().into_element()
             }
         } else {
-            section("Recent orders", rect().width(Size::fill()).children(recent_rows)).into_element()
+            section(
+                "Recent orders",
+                rect().width(Size::fill()).children(recent_rows),
+            )
+            .into_element()
         };
 
         page("Pay", false, columns(wide, entry, orders))
@@ -296,14 +309,22 @@ impl Component for Scanner {
                 #[cfg(target_os = "android")]
                 crate::scanner::start();
             })
-            .child(icon(lucide::qr_code(), 64., Color::from_af32rgb(0.15, 255, 255, 255)))
+            .child(icon(
+                lucide::qr_code(),
+                64.,
+                Color::from_af32rgb(0.15, 255, 255, 255),
+            ))
             .child(corner(true, true))
             .child(corner(true, false))
             .child(corner(false, true))
             .child(corner(false, false))
             .child(
                 rect()
-                    .position(Position::new_absolute().top(24. + progress * inner).left(24.))
+                    .position(
+                        Position::new_absolute()
+                            .top(24. + progress * inner)
+                            .left(24.),
+                    )
                     .width(Size::px(inner))
                     .height(Size::px(2.))
                     .background(ACCENT)
@@ -352,13 +373,25 @@ mod tests {
 
     #[test]
     fn classifies_what_is_scanned() {
-        assert_eq!(classify("fedimint1qqq"), Scanned::Notes("fedimint1qqq".into()));
-        assert_eq!(classify(" fed11qgqzc "), Scanned::Invite("fed11qgqzc".into()));
+        assert_eq!(
+            classify("fedimint1qqq"),
+            Scanned::Notes("fedimint1qqq".into())
+        );
+        assert_eq!(
+            classify(" fed11qgqzc "),
+            Scanned::Invite("fed11qgqzc".into())
+        );
         assert_eq!(classify("lnbc10u1p..."), Scanned::Lightning);
         assert_eq!(classify("LIGHTNING:lnbc1"), Scanned::Lightning);
-        assert_eq!(classify("bitcoin:bc1qxyz?amount=1"), Scanned::Address("bitcoin:bc1qxyz?amount=1".into()));
+        assert_eq!(
+            classify("bitcoin:bc1qxyz?amount=1"),
+            Scanned::Address("bitcoin:bc1qxyz?amount=1".into())
+        );
         assert_eq!(classify("tb1qabc"), Scanned::Address("tb1qabc".into()));
         assert_eq!(classify("cop://abc"), Scanned::Order("cop://abc".into()));
-        assert_eq!(classify("shop.example.com/order"), Scanned::Order("shop.example.com/order".into()));
+        assert_eq!(
+            classify("shop.example.com/order"),
+            Scanned::Order("shop.example.com/order".into())
+        );
     }
 }

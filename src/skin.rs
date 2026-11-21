@@ -1,26 +1,12 @@
 use std::rc::Rc;
 
-use freya::{
-    icons::lucide,
-    prelude::*,
-};
+use freya::{icons::lucide, prelude::*};
 use freya_hypereffect::{
-    ButtonProps,
-    ButtonVariant,
-    CardProps,
-    CheckboxProps,
-    InputProps,
-    ProgressProps,
-    SharedSkin,
+    ButtonProps, ButtonVariant, CardProps, CheckboxProps, InputProps, ProgressProps, SharedSkin,
     Skin,
 };
 
-use crate::ui::{
-    ACCENT,
-    NEGATIVE,
-    icon,
-    palette,
-};
+use crate::ui::{ACCENT, NEGATIVE, icon, palette};
 
 /// The look of a COP page: flat surfaces, no frames, the wallet's accent for the main action.
 pub struct FedcashSkin;

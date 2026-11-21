@@ -1,21 +1,8 @@
-use freya::{
-    clipboard::Clipboard,
-    icons::lucide,
-    prelude::*,
-    router::RouterContext,
-};
-use qrcode::{
-    QrCode,
-    render::svg,
-};
+use freya::{clipboard::Clipboard, icons::lucide, prelude::*, router::RouterContext};
+use qrcode::{QrCode, render::svg};
 
 use crate::{
-    engine::{
-        Engine,
-        TxKind,
-        TxStatus,
-        TxView,
-    },
+    engine::{Engine, TxKind, TxStatus, TxView},
     fmt,
     state::Refresh,
 };
@@ -119,7 +106,12 @@ pub fn page(title: impl Into<String>, back: bool, body: impl IntoElement) -> Scr
                         .width(Size::fill())
                         .max_width(Size::px(MAX_CONTENT))
                         .child(page_header(title, back))
-                        .child(rect().width(Size::fill()).padding((4., 16., 24., 16.)).child(body)),
+                        .child(
+                            rect()
+                                .width(Size::fill())
+                                .padding((4., 16., 24., 16.))
+                                .child(body),
+                        ),
                 ),
         )
 }
@@ -129,7 +121,12 @@ pub fn form(content: impl IntoElement) -> Rect {
     rect()
         .width(Size::fill())
         .cross_align(Alignment::center())
-        .child(rect().width(Size::fill()).max_width(Size::px(MAX_FORM)).child(content))
+        .child(
+            rect()
+                .width(Size::fill())
+                .max_width(Size::px(MAX_FORM))
+                .child(content),
+        )
 }
 
 /// Two columns side by side when the window is wide, one above the other when it is not.
@@ -300,7 +297,11 @@ pub fn failed(error: String, mut retry: impl FnMut() + 'static) -> Rect {
         .width(Size::fill())
         .spacing(12.)
         .child(notice(error, NEGATIVE))
-        .child(wide_button("Try again").outline().on_press(move |_| retry()))
+        .child(
+            wide_button("Try again")
+                .outline()
+                .on_press(move |_| retry()),
+        )
 }
 
 pub fn qr_svg(data: &str) -> Option<Bytes> {
@@ -391,10 +392,7 @@ pub fn button() -> Button {
 
 /// A wide button.
 pub fn wide_button(text: impl Into<String>) -> Button {
-    button()
-        .expanded()
-        .width(Size::fill())
-        .child(text.into())
+    button().expanded().width(Size::fill()).child(text.into())
 }
 
 /// A text input with Paste (and, on Android, Scan) under it.
@@ -421,7 +419,11 @@ impl Component for PasteInput {
         rect()
             .width(Size::fill())
             .spacing(8.)
-            .child(Input::new(value).width(Size::fill()).placeholder(self.placeholder))
+            .child(
+                Input::new(value)
+                    .width(Size::fill())
+                    .placeholder(self.placeholder),
+            )
             .child(
                 rect()
                     .horizontal()
@@ -708,9 +710,11 @@ impl Component for TxList {
                     })
                     .into_element()
             }))
-            .maybe_child(open.read().clone().map(|tx| {
-                overlay(sheet().child(TxDetail { tx, open }))
-            }))
+            .maybe_child(
+                open.read()
+                    .clone()
+                    .map(|tx| overlay(sheet().child(TxDetail { tx, open }))),
+            )
     }
 }
 
@@ -758,7 +762,9 @@ impl Component for TxDetail {
                     .child(kv_row("Federation", tx.federation_name.clone()))
                     .child(kv_row("When", fmt::when(tx.at)))
                     .child(kv_row("What", tx.description.clone()))
-                    .maybe(tx.fee_sat > 0, |el| el.child(kv_row("Fee", fmt::sats(tx.fee_sat))))
+                    .maybe(tx.fee_sat > 0, |el| {
+                        el.child(kv_row("Fee", fmt::sats(tx.fee_sat)))
+                    })
                     .children(
                         tx.details
                             .iter()
@@ -777,7 +783,11 @@ impl Component for TxDetail {
                     )
                     .child(QrCard { data: notes })
             }))
-            .child(wide_button("Close").outline().on_press(move |_| open.set(None)))
+            .child(
+                wide_button("Close")
+                    .outline()
+                    .on_press(move |_| open.set(None)),
+            )
     }
 }
 
@@ -804,12 +814,15 @@ pub fn overlay(content: impl Into<Element>) -> Rect {
         .padding(16.)
         .background(Color::BLACK.with_a(170))
         .child(
-            ScrollView::new().width(Size::fill()).height(Size::fill()).child(
-                rect()
-                    .width(Size::fill())
-                    .padding((32., 0.))
-                    .cross_align(Alignment::center())
-                    .child(content),
-            ),
+            ScrollView::new()
+                .width(Size::fill())
+                .height(Size::fill())
+                .child(
+                    rect()
+                        .width(Size::fill())
+                        .padding((32., 0.))
+                        .cross_align(Alignment::center())
+                        .child(content),
+                ),
         )
 }

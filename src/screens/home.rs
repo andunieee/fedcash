@@ -1,8 +1,4 @@
-use freya::{
-    icons::lucide,
-    prelude::*,
-    router::RouterContext,
-};
+use freya::{icons::lucide, prelude::*, router::RouterContext};
 
 use crate::{
     app::Route,
@@ -67,13 +63,9 @@ impl Component for HomeScreen {
                     .width(Size::fill())
                     .spacing(12.)
                     .child(notice(error.clone(), NEGATIVE))
-                    .child(
-                        wide_button("Pick a federation")
-                            .outline()
-                            .on_press(|_| {
-                                let _ = RouterContext::get().replace(Route::Federations);
-                            }),
-                    ),
+                    .child(wide_button("Pick a federation").outline().on_press(|_| {
+                        let _ = RouterContext::get().replace(Route::Federations);
+                    })),
             )
             .into_element(),
             _ => loading("Opening the federation…").into_element(),
@@ -178,7 +170,12 @@ fn actions() -> Rect {
             .child(
                 rect()
                     .spacing(2.)
-                    .child(label().font_size(15.).font_weight(FontWeight::BOLD).text(name))
+                    .child(
+                        label()
+                            .font_size(15.)
+                            .font_weight(FontWeight::BOLD)
+                            .text(name),
+                    )
                     .child(
                         label()
                             .font_size(12.)
@@ -202,20 +199,36 @@ fn actions() -> Rect {
         .width(Size::fill())
         .spacing(10.)
         .child(row(
-            tile("Receive", "Ecash notes", lucide::arrow_down_left(), Route::ReceiveEcash),
-            tile("Send", "Ecash notes", lucide::arrow_up_right(), Route::SendEcash),
+            tile(
+                "Receive",
+                "Ecash notes",
+                lucide::arrow_down_left(),
+                Route::ReceiveEcash,
+            ),
+            tile(
+                "Send",
+                "Ecash notes",
+                lucide::arrow_up_right(),
+                Route::SendEcash,
+            ),
         ))
         .child(row(
-            tile("Deposit", "Bitcoin, on-chain", lucide::bitcoin(), Route::Deposit),
-            tile("Withdraw", "Bitcoin, on-chain", lucide::send(), Route::Withdraw),
+            tile(
+                "Deposit",
+                "Bitcoin, on-chain",
+                lucide::bitcoin(),
+                Route::Deposit,
+            ),
+            tile(
+                "Withdraw",
+                "Bitcoin, on-chain",
+                lucide::send(),
+                Route::Withdraw,
+            ),
         ))
-        .child(
-            wide_button("Pay with Cassis")
-                .filled()
-                .on_press(|_| {
-                    let _ = RouterContext::get().replace(Route::Pay);
-                }),
-        )
+        .child(wide_button("Pay with Cassis").filled().on_press(|_| {
+            let _ = RouterContext::get().replace(Route::Pay);
+        }))
 }
 
 fn recent(txs: &[TxView]) -> Rect {

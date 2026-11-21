@@ -27,8 +27,8 @@ use store::Db;
 
 pub use cassis::{DEFAULT_RELAYS, PaymentNotes, PaymentOffer, normalize_relay};
 pub use federations::{Deposit, FederationView, Summary};
-pub use transactions::{TxKind, TxView};
 pub use store::Status as TxStatus;
+pub use transactions::{TxKind, TxView};
 
 /// A handle to the wallet. Cheap to clone.
 #[derive(Clone)]
@@ -111,7 +111,10 @@ impl Engine {
             open_error: Mutex::new(None),
             switching: Arc::new(tokio::sync::Mutex::new(())),
         }));
-        engine.0.node.set_preimage_releaser(invoice::releaser(&engine.0));
+        engine
+            .0
+            .node
+            .set_preimage_releaser(invoice::releaser(&engine.0));
         engine.reopen_active();
         engine.spawn_upkeep();
         Ok(engine)

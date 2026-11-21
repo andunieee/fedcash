@@ -8,8 +8,7 @@ use cassis_core::{Invoice, routing::RouteAnnouncement, sats_for_msat};
 use serde_json::Value;
 
 use super::{
-    Engine,
-    invoice,
+    Engine, invoice,
     store::{CassisDirection, CassisTx, CopSessionId, RouteHop, Status, unix_now},
 };
 
@@ -142,7 +141,11 @@ impl Engine {
     }
 
     /// Pay an offer from the federation in use, noting `notes` in the history.
-    pub async fn pay(&self, offer: &PaymentOffer, notes: PaymentNotes) -> Result<PaidInvoice, String> {
+    pub async fn pay(
+        &self,
+        offer: &PaymentOffer,
+        notes: PaymentNotes,
+    ) -> Result<PaidInvoice, String> {
         let (engine, offer) = (self.clone(), offer.clone());
         self.run(async move {
             let (federation, network, adapter) = engine.active()?;
@@ -161,7 +164,12 @@ impl Engine {
                     offer.expires_at,
                 )
             };
-            engine.0.db.cassis_txes().upsert(&row).map_err(|e| e.to_string())?;
+            engine
+                .0
+                .db
+                .cassis_txes()
+                .upsert(&row)
+                .map_err(|e| e.to_string())?;
 
             let outcome = engine
                 .0
@@ -192,7 +200,12 @@ impl Engine {
                     row.status = Status::Done;
                     row.fee_sat = sats_for_msat(before.saturating_sub(after))
                         .saturating_sub(offer.amount_sat);
-                    engine.0.db.cassis_txes().upsert(&row).map_err(|e| e.to_string())?;
+                    engine
+                        .0
+                        .db
+                        .cassis_txes()
+                        .upsert(&row)
+                        .map_err(|e| e.to_string())?;
                     Ok(PaidInvoice {
                         amount_sat: offer.amount_sat,
                         fee_sat: row.fee_sat,
@@ -201,7 +214,12 @@ impl Engine {
                 Err(error) => {
                     row.status = Status::Failed;
                     row.error = Some(error.clone());
-                    engine.0.db.cassis_txes().upsert(&row).map_err(|e| e.to_string())?;
+                    engine
+                        .0
+                        .db
+                        .cassis_txes()
+                        .upsert(&row)
+                        .map_err(|e| e.to_string())?;
                     Err(error)
                 }
             }
@@ -213,7 +231,10 @@ impl Engine {
     /// offered to pay from.
     pub fn can_receive_on(&self, networks: &[String]) -> Option<String> {
         let (federation, network, _) = self.active().ok()?;
-        networks.iter().any(|n| *n == network.0).then_some(federation.name)
+        networks
+            .iter()
+            .any(|n| *n == network.0)
+            .then_some(federation.name)
     }
 
     /// Make the invoice that answers an `invoicerequest` offering `amount_sat`, payable to the
@@ -293,8 +314,14 @@ mod tests {
     #[test]
     fn normalizes_relays() {
         assert_eq!(normalize_relay("nos.lol").as_deref(), Some("wss://nos.lol"));
-        assert_eq!(normalize_relay("  wss://relay.primal.net/ ").as_deref(), Some("wss://relay.primal.net"));
-        assert_eq!(normalize_relay("ws://localhost:7777").as_deref(), Some("ws://localhost:7777"));
+        assert_eq!(
+            normalize_relay("  wss://relay.primal.net/ ").as_deref(),
+            Some("wss://relay.primal.net")
+        );
+        assert_eq!(
+            normalize_relay("ws://localhost:7777").as_deref(),
+            Some("ws://localhost:7777")
+        );
         assert_eq!(normalize_relay("https://relay.example.com"), None);
         assert_eq!(normalize_relay("wss://"), None);
         assert_eq!(normalize_relay(""), None);

@@ -74,7 +74,10 @@ fn view(federation: &Federation, active: bool) -> FederationView {
 /// An invite code as typed or scanned: `fedimint:` prefixes and spaces are dropped.
 fn parse_invite(text: &str) -> Result<(String, InviteCode), String> {
     let text = text.trim();
-    let text = text.strip_prefix("fedimint:").unwrap_or(text).trim_start_matches('/');
+    let text = text
+        .strip_prefix("fedimint:")
+        .unwrap_or(text)
+        .trim_start_matches('/');
     let invite = InviteCode::from_str(text).map_err(|e| format!("not an invite code: {e}"))?;
     Ok((text.to_owned(), invite))
 }
@@ -121,13 +124,25 @@ impl Engine {
         self.run(async move {
             let switching = engine.0.switching.clone();
             drop(switching.lock().await);
-            if engine.0.db.federations().all().map_err(|e| e.to_string())?.is_empty() {
+            if engine
+                .0
+                .db
+                .federations()
+                .all()
+                .map_err(|e| e.to_string())?
+                .is_empty()
+            {
                 return Ok(None);
             }
             let (federation, _, adapter) = match engine.active() {
                 Ok(active) => active,
                 Err(_) => {
-                    let error = engine.0.open_error.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                    let error = engine
+                        .0
+                        .open_error
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .clone();
                     return Err(error.unwrap_or_else(|| "No federation is open.".to_owned()));
                 }
             };
@@ -198,10 +213,8 @@ impl Engine {
                         return Some(error);
                     }
                 }
-                *self.0.open_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!(
-                    "{} could not be opened: {error}",
-                    federation.name
-                ));
+                *self.0.open_error.lock().unwrap_or_else(|e| e.into_inner()) =
+                    Some(format!("{} could not be opened: {error}", federation.name));
                 Some(error)
             }
         }
@@ -258,7 +271,13 @@ impl Engine {
         self.run(async move {
             let _guard = engine.0.switching.clone().lock_owned().await;
             let id = FederationKey(invite.federation_id().to_string());
-            if let Some(existing) = engine.0.db.federations().get(id.clone()).map_err(|e| e.to_string())? {
+            if let Some(existing) = engine
+                .0
+                .db
+                .federations()
+                .get(id.clone())
+                .map_err(|e| e.to_string())?
+            {
                 if let Some(error) = engine.open_locked(existing.clone()).await {
                     return Err(error);
                 }
@@ -288,7 +307,12 @@ impl Engine {
             if let Some(error) = engine.open_locked(row.clone()).await {
                 return Err(error);
             }
-            engine.0.db.federations().upsert(&row).map_err(|e| e.to_string())?;
+            engine
+                .0
+                .db
+                .federations()
+                .upsert(&row)
+                .map_err(|e| e.to_string())?;
             Ok(view(&row, true))
         })
         .await
@@ -339,7 +363,12 @@ impl Engine {
                 drop(open);
                 engine.close_locked().await;
             }
-            engine.0.db.federations().delete(id).map_err(|e| e.to_string())?;
+            engine
+                .0
+                .db
+                .federations()
+                .delete(id)
+                .map_err(|e| e.to_string())?;
             let mut rest = engine.0.db.federations().all().map_err(|e| e.to_string())?;
             rest.sort_by_key(|f| f.joined_at);
             if engine.active().is_err() {
@@ -359,9 +388,19 @@ impl Engine {
         self.run(async move {
             let (federation, _, adapter) = engine.active()?;
             let notes = adapter.send_ecash(amount_sat * 1000).await?;
-            let mut row = Activity::new(&federation.id.0, ActivityKind::EcashSent, amount_sat, Status::Done);
+            let mut row = Activity::new(
+                &federation.id.0,
+                ActivityKind::EcashSent,
+                amount_sat,
+                Status::Done,
+            );
             row.notes = Some(notes.clone());
-            engine.0.db.activities().upsert(&row).map_err(|e| e.to_string())?;
+            engine
+                .0
+                .db
+                .activities()
+                .upsert(&row)
+                .map_err(|e| e.to_string())?;
             Ok(notes)
         })
         .await
@@ -376,7 +415,13 @@ impl Engine {
                 .map_err(|e| format!("These are not ecash notes: {e}"))?;
             if let Some(mint) = ecash.mint().map(|id| id.to_string()) {
                 if mint != federation.id.0 {
-                    let other = engine.0.db.federations().get(FederationKey(mint)).ok().flatten();
+                    let other = engine
+                        .0
+                        .db
+                        .federations()
+                        .get(FederationKey(mint))
+                        .ok()
+                        .flatten();
                     return Err(match other {
                         Some(other) => format!(
                             "These notes are from {}. Switch to it to redeem them.",
@@ -387,8 +432,18 @@ impl Engine {
                 }
             }
             let amount_sat = sats_for_msat(adapter.receive_ecash(&notes).await?);
-            let row = Activity::new(&federation.id.0, ActivityKind::EcashReceived, amount_sat, Status::Done);
-            engine.0.db.activities().upsert(&row).map_err(|e| e.to_string())?;
+            let row = Activity::new(
+                &federation.id.0,
+                ActivityKind::EcashReceived,
+                amount_sat,
+                Status::Done,
+            );
+            engine
+                .0
+                .db
+                .activities()
+                .upsert(&row)
+                .map_err(|e| e.to_string())?;
             Ok(amount_sat)
         })
         .await
@@ -401,10 +456,16 @@ impl Engine {
         self.run(async move {
             let (federation, _, adapter) = engine.active()?;
             let (address, position) = adapter.deposit_address().await?;
-            let mut row = Activity::new(&federation.id.0, ActivityKind::Deposit, 0, Status::Pending);
+            let mut row =
+                Activity::new(&federation.id.0, ActivityKind::Deposit, 0, Status::Pending);
             row.address = Some(address.clone());
             row.position = Some(serde_json::to_string(&position).map_err(|e| e.to_string())?);
-            engine.0.db.activities().upsert(&row).map_err(|e| e.to_string())?;
+            engine
+                .0
+                .db
+                .activities()
+                .upsert(&row)
+                .map_err(|e| e.to_string())?;
             engine.watch_deposit(adapter, row.id.clone(), position);
             Ok(Deposit {
                 id: row.id.0,
@@ -416,11 +477,10 @@ impl Engine {
 
     /// Wait for the deposits of `federation` that had not arrived yet.
     fn resume_deposits(&self, federation: &str) {
-        let Ok(rows) = self
-            .0
-            .db
-            .activities()
-            .range_by_federation_at((federation.to_owned(), 0)..=(federation.to_owned(), u64::MAX))
+        let Ok(rows) =
+            self.0.db.activities().range_by_federation_at(
+                (federation.to_owned(), 0)..=(federation.to_owned(), u64::MAX),
+            )
         else {
             return;
         };
@@ -499,24 +559,45 @@ impl Engine {
         let (engine, address) = (self.clone(), parse_address(address));
         self.run(async move {
             let (federation, _, adapter) = engine.active()?;
-            let mut row = Activity::new(&federation.id.0, ActivityKind::Withdraw, amount_sat, Status::Pending);
+            let mut row = Activity::new(
+                &federation.id.0,
+                ActivityKind::Withdraw,
+                amount_sat,
+                Status::Pending,
+            );
             row.address = Some(address.clone());
-            engine.0.db.activities().upsert(&row).map_err(|e| e.to_string())?;
+            engine
+                .0
+                .db
+                .activities()
+                .upsert(&row)
+                .map_err(|e| e.to_string())?;
             let before = adapter.balance_msat().await?;
             let outcome = adapter.withdraw(&address, amount_sat).await;
             match outcome {
                 Ok(txid) => {
                     let after = adapter.balance_msat().await.unwrap_or(before);
-                    row.fee_sat = sats_for_msat(before.saturating_sub(after)).saturating_sub(amount_sat);
+                    row.fee_sat =
+                        sats_for_msat(before.saturating_sub(after)).saturating_sub(amount_sat);
                     row.status = Status::Done;
                     row.txid = Some(txid.clone());
-                    engine.0.db.activities().upsert(&row).map_err(|e| e.to_string())?;
+                    engine
+                        .0
+                        .db
+                        .activities()
+                        .upsert(&row)
+                        .map_err(|e| e.to_string())?;
                     Ok((txid, row.fee_sat))
                 }
                 Err(error) => {
                     row.status = Status::Failed;
                     row.error = Some(error.clone());
-                    engine.0.db.activities().upsert(&row).map_err(|e| e.to_string())?;
+                    engine
+                        .0
+                        .db
+                        .activities()
+                        .upsert(&row)
+                        .map_err(|e| e.to_string())?;
                     Err(error)
                 }
             }

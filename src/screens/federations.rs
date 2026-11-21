@@ -1,17 +1,6 @@
-use freya::{
-    clipboard::Clipboard,
-    icons::lucide,
-    prelude::*,
-    router::RouterContext,
-};
+use freya::{clipboard::Clipboard, icons::lucide, prelude::*, router::RouterContext};
 
-use crate::{
-    app::Route,
-    engine::FederationView,
-    fmt,
-    state::Handoff,
-    ui::*,
-};
+use crate::{app::Route, engine::FederationView, fmt, state::Handoff, ui::*};
 
 /// The federations joined: one is in use at a time, and any other can be switched to. New ones
 /// are joined with an invite code.
@@ -36,7 +25,9 @@ impl Component for FederationsScreen {
         });
 
         let joined: Element = match &*list.read() {
-            Ok(list) if list.is_empty() => empty_state("You have not joined a federation yet.").into_element(),
+            Ok(list) if list.is_empty() => {
+                empty_state("You have not joined a federation yet.").into_element()
+            }
             Ok(list) => rect()
                 .width(Size::fill())
                 .spacing(10.)
