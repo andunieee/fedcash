@@ -4,6 +4,7 @@ use qrcode::{QrCode, render::svg};
 use crate::{
     engine::{Engine, TxKind, TxStatus, TxView},
     fmt,
+    scan::scan_sheet,
     state::Refresh,
 };
 
@@ -405,6 +406,7 @@ pub struct PasteInput {
 impl Component for PasteInput {
     fn render(&self) -> impl IntoElement {
         let mut value = self.value;
+        let mut scanning = use_state(|| false);
         #[cfg(target_os = "android")]
         {
             let mut scan = crate::scanner::use_scan_result();
@@ -412,6 +414,7 @@ impl Component for PasteInput {
                 let scanned = scan.read().clone();
                 if let Some(contents) = scanned {
                     scan.set(None);
+                    scanning.set(false);
                     value.set(contents.trim().to_owned());
                 }
             });
@@ -446,14 +449,12 @@ impl Component for PasteInput {
                             button()
                                 .width(Size::flex(1.))
                                 .outline()
-                                .on_press(|_| {
-                                    #[cfg(target_os = "android")]
-                                    crate::scanner::start();
-                                })
+                                .on_press(move |_| scanning.set(true))
                                 .child(icon(lucide::scan_line(), 18., palette().primary)),
                         )
                     }),
             )
+            .maybe_child(scan_sheet(scanning, "Point the camera at the QR code."))
     }
 }
 

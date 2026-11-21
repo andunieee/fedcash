@@ -1,13 +1,13 @@
-use freya::{animation::*, clipboard::Clipboard, icons::lucide, prelude::*, router::RouterContext};
+use freya::{clipboard::Clipboard, icons::lucide, prelude::*, router::RouterContext};
 
 use crate::{
     app::Route,
+    engine::is_invite,
     fmt,
+    scan::{VIEWFINDER, Viewfinder},
     state::{FlowRequest, Handoff, PendingFlow},
     ui::*,
 };
-
-const VIEWFINDER: f32 = 220.;
 
 /// What a scanned or pasted text is for.
 #[derive(Debug, PartialEq)]
@@ -27,10 +27,11 @@ enum Scanned {
 fn classify(raw: &str) -> Scanned {
     let text = raw.trim();
     let lower = text.to_ascii_lowercase();
-    if lower.starts_with("fedimint") && !lower.starts_with("fedimint:") {
-        Scanned::Notes(text.to_owned())
-    } else if lower.starts_with("fed1") || lower.starts_with("fedimint:") {
+    // Invite codes and ecash notes can both start with `fedimint`.
+    if lower.starts_with("fed1") || lower.starts_with("fedimint:") || is_invite(text) {
         Scanned::Invite(text.to_owned())
+    } else if lower.starts_with("fedimint") {
+        Scanned::Notes(text.to_owned())
     } else if lower.starts_with("lightning:")
         || lower.starts_with("lnurl")
         || ["lnbc", "lntb", "lnbcrt", "lntbs"]
@@ -125,14 +126,17 @@ impl Component for PayScreen {
             }
         };
 
+        let live = use_state(|| false);
+
         #[cfg(target_os = "android")]
         {
             let mut scan = crate::scanner::use_scan_result();
-            let mut open = open.clone();
+            let (mut open, mut live) = (open.clone(), live);
             use_side_effect(move || {
                 let scanned = scan.read().clone();
                 if let Some(contents) = scanned {
                     scan.set(None);
+                    live.set(false);
                     open(contents);
                 }
             });
@@ -212,7 +216,11 @@ impl Component for PayScreen {
             .width(Size::fill())
             .spacing(16.)
             .cross_align(Alignment::center())
-            .child(Scanner)
+            .child(Viewfinder {
+                size: VIEWFINDER,
+                live: live(),
+                toggle: Some(live),
+            })
             .child(
                 label()
                     .color(palette().text_secondary)
@@ -281,92 +289,6 @@ impl Component for PayScreen {
     }
 }
 
-#[derive(PartialEq)]
-struct Scanner;
-
-impl Component for Scanner {
-    fn render(&self) -> impl IntoElement {
-        let scan_line = use_animation(|conf| {
-            conf.on_creation(OnCreation::Run);
-            conf.on_finish(OnFinish::reverse());
-            AnimNum::new(0., 1.)
-                .time(1600)
-                .ease(Ease::InOut)
-                .function(Function::Sine)
-        });
-        let progress = scan_line.get().value();
-        let inner = VIEWFINDER - 48.;
-
-        rect()
-            .width(Size::px(VIEWFINDER))
-            .height(Size::px(VIEWFINDER))
-            .corner_radius(28.)
-            .overflow(Overflow::Clip)
-            .background(palette().surface_tertiary)
-            .center()
-            .cursor(CursorIcon::Pointer)
-            .on_press(|_| {
-                #[cfg(target_os = "android")]
-                crate::scanner::start();
-            })
-            .child(icon(
-                lucide::qr_code(),
-                64.,
-                Color::from_af32rgb(0.15, 255, 255, 255),
-            ))
-            .child(corner(true, true))
-            .child(corner(true, false))
-            .child(corner(false, true))
-            .child(corner(false, false))
-            .child(
-                rect()
-                    .position(
-                        Position::new_absolute()
-                            .top(24. + progress * inner)
-                            .left(24.),
-                    )
-                    .width(Size::px(inner))
-                    .height(Size::px(2.))
-                    .background(ACCENT)
-                    .shadow(Shadow::new().blur(12.).color(ACCENT)),
-            )
-    }
-}
-
-fn corner(top: bool, left: bool) -> Rect {
-    const LEN: f32 = 34.;
-    const THICK: f32 = 4.;
-    const INSET: f32 = 18.;
-
-    let position = Position::new_absolute();
-    let position = if top {
-        position.top(INSET)
-    } else {
-        position.bottom(INSET)
-    };
-    let position = if left {
-        position.left(INSET)
-    } else {
-        position.right(INSET)
-    };
-
-    let bar = |x: f32, y: f32, w: f32, h: f32| {
-        rect()
-            .position(Position::new_absolute().left(x).top(y))
-            .width(Size::px(w))
-            .height(Size::px(h))
-            .corner_radius(2.)
-            .background(ACCENT)
-    };
-
-    rect()
-        .position(position)
-        .width(Size::px(LEN))
-        .height(Size::px(LEN))
-        .child(bar(0., if top { 0. } else { LEN - THICK }, LEN, THICK))
-        .child(bar(if left { 0. } else { LEN - THICK }, 0., THICK, LEN))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -381,6 +303,17 @@ mod tests {
             classify(" fed11qgqzc "),
             Scanned::Invite("fed11qgqzc".into())
         );
+        let invite = fedimint_core::invite_code::InviteCode::new(
+            "wss://example.com/".parse().unwrap(),
+            fedimint_core::PeerId::from(0),
+            fedimint_core::config::FederationId::dummy(),
+            None,
+        );
+        let base32 =
+            fedimint_core::base32::encode_prefixed(fedimint_core::base32::FEDIMINT_PREFIX, &invite);
+        assert_eq!(classify(&base32), Scanned::Invite(base32.clone()));
+        let upper = invite.to_string().to_ascii_uppercase();
+        assert_eq!(classify(&upper), Scanned::Invite(upper.clone()));
         assert_eq!(classify("lnbc10u1p..."), Scanned::Lightning);
         assert_eq!(classify("LIGHTNING:lnbc1"), Scanned::Lightning);
         assert_eq!(

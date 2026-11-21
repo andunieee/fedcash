@@ -84,6 +84,11 @@ fn parse_invite(text: &str) -> Result<(String, InviteCode), String> {
     Ok((text.to_owned(), invite))
 }
 
+/// Whether `text` is an invite code, in either of its forms (`fed1…` or `fedimint…`).
+pub fn is_invite(text: &str) -> bool {
+    parse_invite(text).is_ok()
+}
+
 /// A bitcoin address as typed or scanned: a `bitcoin:` URI keeps only its address.
 pub fn parse_address(text: &str) -> String {
     let text = text.trim();
@@ -628,5 +633,30 @@ mod tests {
     #[test]
     fn refuses_what_is_not_an_invite() {
         assert!(parse_invite("hello").is_err());
+    }
+
+    #[test]
+    fn reads_invites_as_qr_codes_carry_them() {
+        let invite = InviteCode::new(
+            "wss://example.com/".parse().unwrap(),
+            fedimint_core::PeerId::from(0),
+            fedimint_core::config::FederationId::dummy(),
+            None,
+        );
+        let bech32 = invite.to_string();
+        let base32 = base32::encode_prefixed(FEDIMINT_PREFIX, &invite);
+        for text in [
+            bech32.clone(),
+            bech32.to_ascii_uppercase(),
+            format!("fedimint:{bech32}"),
+            base32.clone(),
+            base32.to_ascii_uppercase(),
+        ] {
+            assert_eq!(
+                parse_invite(&text).map(|(_, i)| i),
+                Ok(invite.clone()),
+                "{text}"
+            );
+        }
     }
 }

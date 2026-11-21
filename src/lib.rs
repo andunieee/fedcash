@@ -4,6 +4,9 @@ mod app;
 mod engine;
 mod fmt;
 mod insets;
+#[cfg(any(target_os = "android", test))]
+mod qr;
+mod scan;
 #[cfg(target_os = "android")]
 mod scanner;
 mod screens;

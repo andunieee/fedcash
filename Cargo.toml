@@ -9,6 +9,7 @@ freya = { path = "../freya/crates/freya", features = [
   "router",
   "material-design",
   "icons-lucide",
+  "engine",
 ] }
 freya-winit = { path = "../freya/crates/freya-winit" }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
@@ -41,7 +42,11 @@ env_logger = "0.11"
 [target.'cfg(target_os = "android")'.dependencies]
 android_logger = "0.15"
 jni = "0.22"
+rqrr = { version = "0.11", default-features = false }
 winit = { version = "0.30.12", features = ["android-native-activity", "rwh_06"] }
+
+[dev-dependencies]
+rqrr = { version = "0.11", default-features = false }
 
 [lib]
 name = "fedcash"

@@ -26,7 +26,7 @@ use cassis_wallet::{Home, Node, NodeConfig};
 use store::Db;
 
 pub use cassis::{DEFAULT_RELAYS, PaymentNotes, PaymentOffer, normalize_relay};
-pub use federations::{Deposit, FederationView, Summary};
+pub use federations::{Deposit, FederationView, Summary, is_invite};
 pub use store::Status as TxStatus;
 pub use transactions::{TxKind, TxView};
 
