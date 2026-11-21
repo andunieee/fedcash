@@ -19,8 +19,8 @@ pub fn wallet_theme(dark: bool) -> Theme {
     theme.colors = if dark {
         ColorsSheet {
             primary: ACCENT,
-            secondary: Color::from_rgb(70, 64, 140),
-            tertiary: Color::from_rgb(100, 92, 190),
+            secondary: Color::from_rgb(40, 80, 150),
+            tertiary: Color::from_rgb(58, 112, 205),
             background: Color::from_rgb(13, 14, 22),
             surface_primary: Color::from_rgb(42, 44, 62),
             surface_secondary: Color::from_rgb(25, 27, 40),
@@ -33,8 +33,8 @@ pub fn wallet_theme(dark: bool) -> Theme {
     } else {
         ColorsSheet {
             primary: ACCENT,
-            secondary: Color::from_rgb(70, 64, 140),
-            tertiary: Color::from_rgb(100, 92, 190),
+            secondary: Color::from_rgb(40, 80, 150),
+            tertiary: Color::from_rgb(58, 112, 205),
             background: Color::from_rgb(243, 244, 250),
             surface_primary: Color::from_rgb(218, 220, 235),
             surface_secondary: Color::WHITE,

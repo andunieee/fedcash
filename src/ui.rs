@@ -7,7 +7,7 @@ use crate::{
     state::Refresh,
 };
 
-pub const ACCENT: Color = Color::from_rgb(122, 110, 255);
+pub const ACCENT: Color = Color::from_rgb(64, 132, 255);
 pub const POSITIVE: Color = Color::from_rgb(64, 196, 128);
 pub const NEGATIVE: Color = Color::from_rgb(235, 95, 95);
 
