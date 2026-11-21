@@ -26,6 +26,8 @@ use super::{
 const ACTIVE_KEY: &str = "setting/active-federation";
 /// The longest a peg-in is waited for.
 const DEPOSIT_WAIT_SECS: u64 = 7 * 24 * 3600;
+/// How long a federation has to send its config when joining: the client retries forever.
+const JOIN_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The federation in use, with its open client.
 pub(crate) struct Active {
@@ -287,9 +289,16 @@ impl Engine {
                 .bind()
                 .await
                 .map_err(|e| format!("cannot reach the network: {e}"))?;
-            let (config, _) = fedimint_api_client::download_from_invite_code(&connectors, &invite)
-                .await
-                .map_err(|e| format!("the federation does not answer: {e}"))?;
+            let (config, _) = tokio::time::timeout(
+                JOIN_TIMEOUT,
+                fedimint_api_client::download_from_invite_code(&connectors, &invite),
+            )
+            .await
+            .map_err(|_| {
+                "The federation does not answer. Check the invite code and your connection."
+                    .to_owned()
+            })?
+            .map_err(|e| format!("the federation does not answer: {e}"))?;
             let name = config
                 .global
                 .federation_name()
