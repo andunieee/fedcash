@@ -169,12 +169,11 @@ impl Releaser {
         {
             return;
         }
-        // The federation whose network it is paid on: the one in use, or one joined before.
+        // The federation whose network it is paid on: an open one, or one joined before.
         let open = inner
-            .active()
-            .as_ref()
-            .filter(|a| a.network == commit.network)
-            .map(|a| a.federation.id.0.clone());
+            .clients
+            .on_network(&commit.network)
+            .map(|o| o.federation.id.0);
         let Some(federation) = open.or_else(|| {
             let invite = commit.network.param()?;
             let all = inner.db.federations().all().ok()?;

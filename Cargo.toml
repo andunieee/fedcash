@@ -19,14 +19,18 @@ freya-hypereffect = { path = "../freya-hypereffect" }
 freya-cop = "0.1.0"
 hypereffect = { path = "../hypereffect/rust/hypereffect" }
 cassis-core = { git = "https://github.com/andunieee/cassis", rev = "91380cd118223c752e58921405e2e6b78d0814b2" }
-cassis-networks = { git = "https://github.com/andunieee/cassis", rev = "91380cd118223c752e58921405e2e6b78d0814b2", features = ["fedimint"] }
-cassis-wallet = { git = "https://github.com/andunieee/cassis", rev = "91380cd118223c752e58921405e2e6b78d0814b2", default-features = false, features = ["fedimint"] }
-# The fedimint client stack at the revision cassis-fedimint is built on (LNv2 direct HTLCs).
+cassis-wallet = { git = "https://github.com/andunieee/cassis", rev = "91380cd118223c752e58921405e2e6b78d0814b2", default-features = false }
+# The fedimint client stack with LNv2 direct HTLCs, at the revision Cassis is built against.
+fedimint-client = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
 fedimint-core = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
 fedimint-api-client = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
+fedimint-derive-secret = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
 fedimint-connectors = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
 fedimint-eventlog = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
 fedimint-mintv2-client = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
+fedimint-lnv2-client = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
+fedimint-walletv2-client = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
+fedimint-rocksdb = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
 orangedb = "0.3.0"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 serde = { version = "1", features = ["derive"] }

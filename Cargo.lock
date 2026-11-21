@@ -1448,38 +1448,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "cassis-fedimint"
-version = "0.1.0"
-source = "git+https://github.com/andunieee/cassis?rev=91380cd118223c752e58921405e2e6b78d0814b2#91380cd118223c752e58921405e2e6b78d0814b2"
-dependencies = [
- "anyhow",
- "async-trait",
- "bitcoin",
- "cassis-core",
- "fedimint-api-client",
- "fedimint-client",
- "fedimint-client-module",
- "fedimint-connectors",
- "fedimint-core",
- "fedimint-derive-secret",
- "fedimint-eventlog",
- "fedimint-lnv2-client",
- "fedimint-mintv2-client",
- "fedimint-rocksdb",
- "fedimint-walletv2-client",
- "futures",
- "serde_json",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "cassis-networks"
 version = "0.1.0"
 source = "git+https://github.com/andunieee/cassis?rev=91380cd118223c752e58921405e2e6b78d0814b2#91380cd118223c752e58921405e2e6b78d0814b2"
 dependencies = [
  "cassis-core",
- "cassis-fedimint",
  "tracing",
 ]
 
@@ -2771,14 +2744,18 @@ dependencies = [
  "async-trait",
  "bitcoin",
  "cassis-core",
- "cassis-networks",
  "cassis-wallet",
  "env_logger",
  "fedimint-api-client",
+ "fedimint-client",
  "fedimint-connectors",
  "fedimint-core",
+ "fedimint-derive-secret",
  "fedimint-eventlog",
+ "fedimint-lnv2-client",
  "fedimint-mintv2-client",
+ "fedimint-rocksdb",
+ "fedimint-walletv2-client",
  "freya",
  "freya-cop",
  "freya-hypereffect",

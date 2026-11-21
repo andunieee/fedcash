@@ -1,14 +1,20 @@
-//! The federations of the wallet: joining, switching between them, and what the one in use does
-//! with its money besides Cassis: peg-ins, peg-outs and ecash notes.
+//! The federations of the wallet: joining them, choosing the one in use, and what the one in use
+//! does with its money besides Cassis: peg-ins, peg-outs and ecash notes.
 //!
-//! The client of a federation lives in `<data>/federations/<federation id>`, its wallet derived
-//! from the recovery phrase (fedimint's own BIP39 derivation, so other fedimint clients restore
-//! it too).
+//! Every federation joined is open while the app runs: its client, in
+//! `<data>/federations/<federation id>`, funds and claims the Cassis payments of its network
+//! (see [`super::fedimint`]), so payments settle and deposits arrive whichever is in use. Its
+//! wallet derives from the recovery phrase (fedimint's own BIP39 derivation, so other fedimint
+//! clients restore it too).
 
-use std::{str::FromStr, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    str::FromStr,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use cassis_core::{NetworkId, sats_for_msat};
-use cassis_networks::fedimint::FedimintAdapter;
 use fedimint_connectors::ConnectorRegistry;
 use fedimint_core::{
     base32::{self, FEDIMINT_PREFIX},
@@ -19,23 +25,61 @@ use fedimint_mintv2_client::ECash;
 
 use super::{
     Engine,
+    fedimint::FedimintWallet,
     store::{Activity, ActivityId, ActivityKind, Federation, FederationKey, Status, unix_now},
 };
 
 /// The setting naming the federation in use.
 const ACTIVE_KEY: &str = "setting/active-federation";
 /// The longest a peg-in is waited for.
-const DEPOSIT_WAIT_SECS: u64 = 7 * 24 * 3600;
+const DEPOSIT_WAIT: Duration = Duration::from_secs(7 * 24 * 3600);
 /// How long a federation has to send its config when joining: the client retries forever.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The federation in use, with its open client.
-pub(crate) struct Active {
+/// A federation whose client is open.
+#[derive(Clone)]
+pub(crate) struct Open {
     pub federation: Federation,
     pub network: NetworkId,
-    pub adapter: Arc<FedimintAdapter>,
-    /// Deposits being waited for, stopped when the federation closes.
-    tasks: Vec<tokio::task::AbortHandle>,
+    pub wallet: Arc<FedimintWallet>,
+}
+
+/// The clients of the federations, and what is opening them.
+#[derive(Default)]
+pub(crate) struct Clients {
+    /// Every client opened since the app started, also of a federation left since: Cassis may
+    /// still be settling a payment of it, and its database cannot be opened twice.
+    open: Mutex<HashMap<FederationKey, Open>>,
+    /// Held while a client opens, so each opens once.
+    opening: Mutex<HashMap<FederationKey, Arc<tokio::sync::Mutex<()>>>>,
+    /// Why a federation could not be opened, until it is.
+    errors: Mutex<HashMap<FederationKey, String>>,
+}
+
+impl Clients {
+    pub(crate) fn get(&self, id: &FederationKey) -> Option<Open> {
+        lock(&self.open).get(id).cloned()
+    }
+
+    /// The open federation whose Cassis network is `network`.
+    pub(crate) fn on_network(&self, network: &NetworkId) -> Option<Open> {
+        lock(&self.open)
+            .values()
+            .find(|o| o.network == *network)
+            .cloned()
+    }
+
+    fn all(&self) -> Vec<Open> {
+        lock(&self.open).values().cloned().collect()
+    }
+
+    fn error(&self, id: &FederationKey) -> Option<String> {
+        lock(&self.errors).get(id).cloned()
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// A federation, as the lists show it.
@@ -104,56 +148,59 @@ impl Engine {
         self.0.dir.join("federations").join(id)
     }
 
+    /// The federations joined, in the order they were joined.
+    fn joined(&self) -> Result<Vec<Federation>, String> {
+        let mut list = self.0.db.federations().all().map_err(|e| e.to_string())?;
+        list.sort_by_key(|f| f.joined_at);
+        Ok(list)
+    }
+
+    /// The federation in use: the one chosen last, else the first joined.
+    fn chosen(&self) -> Option<Federation> {
+        let list = self.joined().ok()?;
+        let wanted: Option<String> = self.0.db.setting(ACTIVE_KEY);
+        list.iter()
+            .find(|f| Some(&f.id.0) == wanted.as_ref())
+            .or(list.first())
+            .cloned()
+    }
+
     /// The federation in use, if its client is open.
-    pub(crate) fn active(&self) -> Result<(Federation, NetworkId, Arc<FedimintAdapter>), String> {
-        self.0
-            .active()
-            .as_ref()
-            .map(|a| (a.federation.clone(), a.network.clone(), a.adapter.clone()))
-            .ok_or_else(|| "No federation is open.".to_owned())
+    pub(crate) fn active(&self) -> Result<(Federation, NetworkId, Arc<FedimintWallet>), String> {
+        let federation = self.chosen().ok_or("Join a federation first.")?;
+        match self.0.clients.get(&federation.id) {
+            Some(open) => Ok((federation, open.network, open.wallet)),
+            None => Err(self
+                .0
+                .clients
+                .error(&federation.id)
+                .unwrap_or_else(|| format!("{} is still opening.", federation.name))),
+        }
     }
 
     /// Every federation the wallet joined, in the order they were joined.
     pub fn federations(&self) -> Result<Vec<FederationView>, String> {
-        let active = self.0.active().as_ref().map(|a| a.federation.id.clone());
-        let mut list = self.0.db.federations().all().map_err(|e| e.to_string())?;
-        list.sort_by_key(|f| f.joined_at);
-        Ok(list
+        let active = self.chosen().map(|f| f.id);
+        Ok(self
+            .joined()?
             .iter()
             .map(|f| view(f, active.as_ref() == Some(&f.id)))
             .collect())
     }
 
     /// The federation in use and its balance, once it is open; `None` if the wallet has joined
-    /// none. Waits for a federation that is opening.
+    /// none. Waits for a federation that is opening, and tries again one that could not be.
     pub async fn summary(&self) -> Result<Option<Summary>, String> {
         let engine = self.clone();
         self.run(async move {
-            let switching = engine.0.switching.clone();
-            drop(switching.lock().await);
-            if engine
-                .0
-                .db
-                .federations()
-                .all()
-                .map_err(|e| e.to_string())?
-                .is_empty()
-            {
+            let Some(federation) = engine.chosen() else {
                 return Ok(None);
-            }
-            let (federation, _, adapter) = match engine.active() {
-                Ok(active) => active,
-                Err(_) => {
-                    let error = engine
-                        .0
-                        .open_error
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .clone();
-                    return Err(error.unwrap_or_else(|| "No federation is open.".to_owned()));
-                }
             };
-            let balance_sat = sats_for_msat(adapter.balance_msat().await?);
+            let open = engine
+                .open(&federation)
+                .await
+                .map_err(|e| format!("{} could not be opened: {e}", federation.name))?;
+            let balance_sat = sats_for_msat(open.wallet.balance_msat().await?);
             engine.note_balance(&federation.id, balance_sat);
             let mut federation = federation;
             federation.balance_sat = balance_sat;
@@ -165,7 +212,7 @@ impl Engine {
         .await
     }
 
-    /// Keep what a federation holds, for when it is not open.
+    /// Keep what a federation holds, for the lists.
     fn note_balance(&self, id: &FederationKey, balance_sat: u64) {
         if let Ok(Some(mut row)) = self.0.db.federations().get(id.clone()) {
             if row.balance_sat != balance_sat {
@@ -175,99 +222,63 @@ impl Engine {
         }
     }
 
-    /// Open the federation that was in use when the app closed, in the background.
-    pub(crate) fn reopen_active(&self) {
-        let Ok(mut list) = self.0.db.federations().all() else {
-            return;
-        };
-        list.sort_by_key(|f| f.joined_at);
-        let wanted: Option<String> = self.0.db.setting(ACTIVE_KEY);
-        let Some(federation) = list
-            .iter()
-            .find(|f| Some(&f.id.0) == wanted.as_ref())
-            .or(list.first())
-            .cloned()
-        else {
-            return;
-        };
-        // Taken now, so that whoever asks for the summary waits for the client.
-        let Ok(guard) = self.0.switching.clone().try_lock_owned() else {
-            return;
-        };
-        let engine = self.clone();
-        self.0.runtime.spawn(async move {
-            let _guard = guard;
-            engine.open_locked(federation).await;
-        });
+    /// Keep what every open federation holds: payments settle in the others too.
+    pub(crate) async fn note_balances(&self) {
+        for open in self.0.clients.all() {
+            if let Ok(msat) = open.wallet.balance_msat().await {
+                self.note_balance(&open.federation.id, sats_for_msat(msat));
+            }
+        }
     }
 
-    /// Open `federation`, closing the one in use. On failure the previous one is opened again.
-    async fn open_locked(&self, federation: Federation) -> Option<String> {
-        let previous = self.0.active().as_ref().map(|a| a.federation.clone());
-        if previous.as_ref().is_some_and(|p| p.id == federation.id) {
-            return None;
-        }
-        self.close_locked().await;
-        match self.try_open(&federation).await {
-            Ok(()) => {
-                *self.0.open_error.lock().unwrap_or_else(|e| e.into_inner()) = None;
-                None
-            }
-            Err(error) => {
-                tracing::warn!("cannot open {}: {error}", federation.name);
-                if let Some(previous) = previous {
-                    if self.try_open(&previous).await.is_ok() {
-                        return Some(error);
-                    }
+    /// Open every federation joined, in the background.
+    pub(crate) fn open_all(&self) {
+        for federation in self.joined().unwrap_or_default() {
+            let engine = self.clone();
+            self.0.runtime.spawn(async move {
+                if let Err(error) = engine.open(&federation).await {
+                    tracing::warn!("cannot open {}: {error}", federation.name);
                 }
-                *self.0.open_error.lock().unwrap_or_else(|e| e.into_inner()) =
-                    Some(format!("{} could not be opened: {error}", federation.name));
-                Some(error)
-            }
+            });
         }
     }
 
-    async fn try_open(&self, federation: &Federation) -> Result<(), String> {
+    /// The client of `federation`, opened (or joined, the first time) if it is not yet. Once
+    /// open, it funds and claims the Cassis payments of its network.
+    async fn open(&self, federation: &Federation) -> Result<Open, String> {
+        let slot = lock(&self.0.clients.opening)
+            .entry(federation.id.clone())
+            .or_default()
+            .clone();
+        let _guard = slot.lock().await;
+        if let Some(open) = self.0.clients.get(&federation.id) {
+            return Ok(open);
+        }
         let network = NetworkId::parse(&format!("fedimint::{}", federation.invite))?;
-        let adapter = FedimintAdapter::open(
+        let opened = FedimintWallet::open(
             network.clone(),
             &self.0.mnemonic,
             &self.federation_dir(&federation.id.0),
-            &self.0.node.span(),
         )
-        .await?;
-        let adapter = Arc::new(adapter);
-        self.0.node.add_network(adapter.clone());
-        *self.0.active() = Some(Active {
+        .await;
+        let wallet = match opened {
+            Ok(wallet) => Arc::new(wallet),
+            Err(error) => {
+                lock(&self.0.clients.errors).insert(federation.id.clone(), error.clone());
+                return Err(error);
+            }
+        };
+        self.0.node.set_funder(network.clone(), wallet.clone());
+        self.0.node.set_receiver(network.clone(), wallet.clone());
+        let open = Open {
             federation: federation.clone(),
             network,
-            adapter,
-            tasks: Vec::new(),
-        });
-        self.0.db.set_setting(ACTIVE_KEY, &federation.id.0)?;
-        self.resume_deposits(&federation.id.0);
-        Ok(())
-    }
-
-    /// Close the client of the federation in use.
-    async fn close_locked(&self) {
-        let Some(old) = self.0.active().take() else {
-            return;
+            wallet,
         };
-        for task in &old.tasks {
-            task.abort();
-        }
-        self.0.node.remove_network(&old.network);
-        // Tasks of the node may still hold the client a moment: it closes its database when the
-        // last of them lets go, and that has to happen before it can be opened again.
-        let adapter = old.adapter;
-        for _ in 0..100 {
-            if Arc::strong_count(&adapter) == 1 {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        drop(adapter);
+        lock(&self.0.clients.open).insert(federation.id.clone(), open.clone());
+        lock(&self.0.clients.errors).remove(&federation.id);
+        self.resume_deposits(&open);
+        Ok(open)
     }
 
     /// Join the federation of an invite code and use it. A federation already joined is only
@@ -276,7 +287,6 @@ impl Engine {
         let (text, invite) = parse_invite(invite)?;
         let engine = self.clone();
         self.run(async move {
-            let _guard = engine.0.switching.clone().lock_owned().await;
             let id = FederationKey(invite.federation_id().to_string());
             if let Some(existing) = engine
                 .0
@@ -285,9 +295,8 @@ impl Engine {
                 .get(id.clone())
                 .map_err(|e| e.to_string())?
             {
-                if let Some(error) = engine.open_locked(existing.clone()).await {
-                    return Err(error);
-                }
+                engine.open(&existing).await?;
+                engine.0.db.set_setting(ACTIVE_KEY, &existing.id.0)?;
                 return Ok(view(&existing, true));
             }
             let connectors = ConnectorRegistry::build_from_client_defaults()
@@ -318,25 +327,23 @@ impl Engine {
                 joined_at: unix_now(),
             };
             // Saved once the client could join, so a federation that cannot be used is not listed.
-            if let Some(error) = engine.open_locked(row.clone()).await {
-                return Err(error);
-            }
+            engine.open(&row).await?;
             engine
                 .0
                 .db
                 .federations()
                 .upsert(&row)
                 .map_err(|e| e.to_string())?;
+            engine.0.db.set_setting(ACTIVE_KEY, &row.id.0)?;
             Ok(view(&row, true))
         })
         .await
     }
 
-    /// Use the federation `id`: its client opens and the one in use closes.
+    /// Use the federation `id` from now on, once its client is open.
     pub async fn switch_to(&self, id: &str) -> Result<(), String> {
         let (engine, id) = (self.clone(), FederationKey(id.to_owned()));
         self.run(async move {
-            let _guard = engine.0.switching.clone().lock_owned().await;
             let federation = engine
                 .0
                 .db
@@ -344,10 +351,8 @@ impl Engine {
                 .get(id)
                 .map_err(|e| e.to_string())?
                 .ok_or("this federation was removed")?;
-            match engine.open_locked(federation).await {
-                Some(error) => Err(error),
-                None => Ok(()),
-            }
+            engine.open(&federation).await?;
+            engine.0.db.set_setting(ACTIVE_KEY, &federation.id.0)
         })
         .await
     }
@@ -357,7 +362,6 @@ impl Engine {
     pub async fn leave(&self, id: &str) -> Result<(), String> {
         let (engine, id) = (self.clone(), FederationKey(id.to_owned()));
         self.run(async move {
-            let _guard = engine.0.switching.clone().lock_owned().await;
             let row = engine
                 .0
                 .db
@@ -365,32 +369,20 @@ impl Engine {
                 .get(id.clone())
                 .map_err(|e| e.to_string())?
                 .ok_or("this federation was removed")?;
-            let open = engine.active().ok().filter(|(f, _, _)| f.id == id);
-            let balance = match &open {
-                Some((_, _, adapter)) => sats_for_msat(adapter.balance_msat().await?),
+            let balance = match engine.0.clients.get(&id) {
+                Some(open) => sats_for_msat(open.wallet.balance_msat().await?),
                 None => row.balance_sat,
             };
             if balance > 0 {
                 return Err("Withdraw or send the funds first.".into());
-            }
-            if open.is_some() {
-                drop(open);
-                engine.close_locked().await;
             }
             engine
                 .0
                 .db
                 .federations()
                 .delete(id)
-                .map_err(|e| e.to_string())?;
-            let mut rest = engine.0.db.federations().all().map_err(|e| e.to_string())?;
-            rest.sort_by_key(|f| f.joined_at);
-            if engine.active().is_err() {
-                if let Some(next) = rest.into_iter().next() {
-                    engine.open_locked(next).await;
-                }
-            }
-            Ok(())
+                .map_err(|e| e.to_string())
+                .map(|_| ())
         })
         .await
     }
@@ -400,8 +392,8 @@ impl Engine {
     pub async fn send_ecash(&self, amount_sat: u64) -> Result<String, String> {
         let engine = self.clone();
         self.run(async move {
-            let (federation, _, adapter) = engine.active()?;
-            let notes = adapter.send_ecash(amount_sat * 1000).await?;
+            let (federation, _, wallet) = engine.active()?;
+            let notes = wallet.send_ecash(amount_sat * 1000).await?;
             let mut row = Activity::new(
                 &federation.id.0,
                 ActivityKind::EcashSent,
@@ -424,7 +416,7 @@ impl Engine {
     pub async fn receive_ecash(&self, notes: &str) -> Result<u64, String> {
         let (engine, notes) = (self.clone(), notes.trim().to_owned());
         self.run(async move {
-            let (federation, _, adapter) = engine.active()?;
+            let (federation, _, wallet) = engine.active()?;
             let ecash: ECash = base32::decode_prefixed(FEDIMINT_PREFIX, &notes)
                 .map_err(|e| format!("These are not ecash notes: {e}"))?;
             if let Some(mint) = ecash.mint().map(|id| id.to_string()) {
@@ -445,7 +437,7 @@ impl Engine {
                     });
                 }
             }
-            let amount_sat = sats_for_msat(adapter.receive_ecash(&notes).await?);
+            let amount_sat = sats_for_msat(wallet.receive_ecash(ecash).await?);
             let row = Activity::new(
                 &federation.id.0,
                 ActivityKind::EcashReceived,
@@ -464,12 +456,12 @@ impl Engine {
     }
 
     /// A peg-in address of the federation in use. What arrives there is waited for while the
-    /// app is open, also after a restart.
+    /// app runs, also after a restart.
     pub async fn start_deposit(&self) -> Result<Deposit, String> {
         let engine = self.clone();
         self.run(async move {
-            let (federation, _, adapter) = engine.active()?;
-            let (address, position) = adapter.deposit_address().await?;
+            let (federation, _, wallet) = engine.active()?;
+            let (address, position) = wallet.deposit_address().await?;
             let mut row =
                 Activity::new(&federation.id.0, ActivityKind::Deposit, 0, Status::Pending);
             row.address = Some(address.clone());
@@ -480,7 +472,7 @@ impl Engine {
                 .activities()
                 .upsert(&row)
                 .map_err(|e| e.to_string())?;
-            engine.watch_deposit(adapter, row.id.clone(), position);
+            engine.watch_deposit(wallet, row.id.clone(), position);
             Ok(Deposit {
                 id: row.id.0,
                 address,
@@ -489,16 +481,15 @@ impl Engine {
         .await
     }
 
-    /// Wait for the deposits of `federation` that had not arrived yet.
-    fn resume_deposits(&self, federation: &str) {
-        let Ok(rows) =
-            self.0.db.activities().range_by_federation_at(
-                (federation.to_owned(), 0)..=(federation.to_owned(), u64::MAX),
-            )
+    /// Wait for the deposits of the federation `open` that had not arrived yet.
+    fn resume_deposits(&self, open: &Open) {
+        let id = open.federation.id.0.clone();
+        let Ok(rows) = self
+            .0
+            .db
+            .activities()
+            .range_by_federation_at((id.clone(), 0)..=(id, u64::MAX))
         else {
-            return;
-        };
-        let Ok((_, _, adapter)) = self.active() else {
             return;
         };
         for row in rows {
@@ -512,17 +503,17 @@ impl Engine {
             else {
                 continue;
             };
-            self.watch_deposit(adapter.clone(), row.id, position);
+            self.watch_deposit(open.wallet.clone(), row.id, position);
         }
     }
 
     /// Wait for a peg-in after `position` and note it in the activity `id`.
-    fn watch_deposit(&self, adapter: Arc<FedimintAdapter>, id: ActivityId, position: EventLogId) {
+    fn watch_deposit(&self, wallet: Arc<FedimintWallet>, id: ActivityId, position: EventLogId) {
         let engine = self.clone();
-        let task = self.0.runtime.spawn(async move {
-            let before = adapter.balance_msat().await.unwrap_or(0);
-            let outcome = adapter.await_deposit(position, DEPOSIT_WAIT_SECS).await;
-            let after = adapter.balance_msat().await.unwrap_or(before);
+        self.0.runtime.spawn(async move {
+            let before = wallet.balance_msat().await.unwrap_or(0);
+            let outcome = wallet.await_deposit(position, DEPOSIT_WAIT).await;
+            let after = wallet.balance_msat().await.unwrap_or(before);
             let Ok(Some(mut row)) = engine.0.db.activities().get(id) else {
                 return;
             };
@@ -540,10 +531,6 @@ impl Engine {
             row.at = unix_now();
             let _ = engine.0.db.activities().upsert(&row);
         });
-        if let Some(active) = self.0.active().as_mut() {
-            active.tasks.retain(|t| !t.is_finished());
-            active.tasks.push(task.abort_handle());
-        }
     }
 
     /// The activity `id` once it is no longer pending.
@@ -572,7 +559,7 @@ impl Engine {
     pub async fn withdraw(&self, address: &str, amount_sat: u64) -> Result<(String, u64), String> {
         let (engine, address) = (self.clone(), parse_address(address));
         self.run(async move {
-            let (federation, _, adapter) = engine.active()?;
+            let (federation, _, wallet) = engine.active()?;
             let mut row = Activity::new(
                 &federation.id.0,
                 ActivityKind::Withdraw,
@@ -586,11 +573,11 @@ impl Engine {
                 .activities()
                 .upsert(&row)
                 .map_err(|e| e.to_string())?;
-            let before = adapter.balance_msat().await?;
-            let outcome = adapter.withdraw(&address, amount_sat).await;
+            let before = wallet.balance_msat().await?;
+            let outcome = wallet.withdraw(&address, amount_sat).await;
             match outcome {
                 Ok(txid) => {
-                    let after = adapter.balance_msat().await.unwrap_or(before);
+                    let after = wallet.balance_msat().await.unwrap_or(before);
                     row.fee_sat =
                         sats_for_msat(before.saturating_sub(after)).saturating_sub(amount_sat);
                     row.status = Status::Done;

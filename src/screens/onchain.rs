@@ -97,7 +97,7 @@ impl Component for DepositScreen {
                     .child(
                         label()
                             .color(colors.text_secondary)
-                            .text("You can leave this screen: the deposit is in the activity list, and the wallet keeps waiting for it whenever this federation is open."),
+                            .text("You can leave this screen: the deposit is in the activity list, and the wallet keeps waiting for it while the app runs."),
                     ),
             )
             .into_element(),

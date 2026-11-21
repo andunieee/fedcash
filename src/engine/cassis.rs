@@ -148,9 +148,9 @@ impl Engine {
     ) -> Result<PaidInvoice, String> {
         let (engine, offer) = (self.clone(), offer.clone());
         self.run(async move {
-            let (federation, network, adapter) = engine.active()?;
+            let (federation, network, wallet) = engine.active()?;
             let hash = offer.invoice.body.payment_hash.to_string();
-            let before = adapter.balance_msat().await?;
+            let before = wallet.balance_msat().await?;
 
             let mut row = CassisTx {
                 description: notes.memo.or_else(|| offer.description.clone()),
@@ -196,7 +196,7 @@ impl Engine {
             };
             match outcome {
                 Ok(()) => {
-                    let after = adapter.balance_msat().await.unwrap_or(before);
+                    let after = wallet.balance_msat().await.unwrap_or(before);
                     row.status = Status::Done;
                     row.fee_sat = sats_for_msat(before.saturating_sub(after))
                         .saturating_sub(offer.amount_sat);

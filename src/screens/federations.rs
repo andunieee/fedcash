@@ -59,7 +59,7 @@ impl Component for FederationsScreen {
                         label()
                             .font_size(13.)
                             .color(palette().text_secondary)
-                            .text("One federation is open at a time. Its balance, payments and activity are what the wallet shows."),
+                            .text("The wallet shows and pays from the federation in use. Payments and deposits of the others still settle."),
                     )
                     .maybe_child(error.read().clone().map(|e| notice(e, NEGATIVE)))
                     .child(joined),
@@ -168,11 +168,7 @@ impl Component for FederationRow {
                                 label()
                                     .font_size(12.)
                                     .color(colors.text_secondary)
-                                    .text(if federation.active {
-                                        fmt::sats(federation.balance_sat)
-                                    } else {
-                                        format!("{} when last opened", fmt::sats(federation.balance_sat))
-                                    }),
+                                    .text(fmt::sats(federation.balance_sat)),
                             ),
                     )
                     .child(if federation.active {

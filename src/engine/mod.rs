@@ -1,16 +1,17 @@
-//! Everything the wallet does, without a UI: the federations it joined, the fedimint client of the
-//! one in use, the Cassis node that pays and receives invoices on that federation, and the
-//! database under both.
+//! Everything the wallet does, without a UI: the federations it joined and their fedimint
+//! clients, the Cassis node that pays and receives invoices, and the database under both.
 //!
-//! Only one federation is open at a time: its client is the Cassis network
-//! `fedimint::<invite code>` of the node, which locks the HTLCs of payments and claims the ones it
-//! is paid with LNv2 direct HTLCs. Switching closes it and opens the other one.
+//! The wallet holds the clients itself: each is set on the node as what funds and receives the
+//! payments of its Cassis network `fedimint::<invite code>` (see [`fedimint`]), so the node keeps
+//! no money of its own. Every federation is open while the app runs, and the one in use is the one
+//! payments are made from.
 //!
 //! The UI calls [`Engine`] methods from its own executor; the work runs on the engine's tokio
 //! runtime (fedimint and iroh need one) through [`Engine::run`].
 
 mod cassis;
 mod federations;
+mod fedimint;
 mod invoice;
 pub mod store;
 mod transactions;
@@ -18,7 +19,7 @@ mod transactions;
 use std::{
     future::Future,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::Arc,
 };
 
 use cassis_core::keys::{Mnemonic, parse_wallet_mnemonic};
@@ -44,18 +45,8 @@ struct Inner {
     phrase: String,
     seed: [u8; 64],
     node: Node,
-    /// The federation in use, once its client is open.
-    active: Mutex<Option<federations::Active>>,
-    /// Why the federation in use could not be opened, if it could not.
-    open_error: Mutex<Option<String>>,
-    /// Held while a federation opens or closes, so only one does at a time.
-    switching: Arc<tokio::sync::Mutex<()>>,
-}
-
-impl Inner {
-    fn active(&self) -> MutexGuard<'_, Option<federations::Active>> {
-        self.active.lock().unwrap_or_else(|e| e.into_inner())
-    }
+    /// The clients of the federations joined.
+    clients: federations::Clients,
 }
 
 impl Drop for Inner {
@@ -73,7 +64,7 @@ impl PartialEq for Engine {
 
 impl Engine {
     /// Open the wallet in `dir`, creating it (with a new recovery phrase) on first use. The
-    /// federation in use opens in the background: see [`Engine::summary`].
+    /// federations open in the background: see [`Engine::summary`].
     pub fn start(dir: &Path) -> Result<Self, String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -107,15 +98,13 @@ impl Engine {
             phrase,
             seed,
             node,
-            active: Mutex::new(None),
-            open_error: Mutex::new(None),
-            switching: Arc::new(tokio::sync::Mutex::new(())),
+            clients: Default::default(),
         }));
         engine
             .0
             .node
             .set_preimage_releaser(invoice::releaser(&engine.0));
-        engine.reopen_active();
+        engine.open_all();
         engine.spawn_upkeep();
         Ok(engine)
     }
@@ -151,12 +140,14 @@ impl Engine {
             .map_err(|e| format!("the task failed: {e}"))?
     }
 
-    /// Housekeeping that goes on while the app is open: Cassis payments settling.
+    /// Housekeeping that goes on while the app is open: Cassis payments settling, and the
+    /// balances of every federation, which they change.
     fn spawn_upkeep(&self) {
         let engine = self.clone();
         self.0.runtime.spawn(async move {
             loop {
                 engine.reconcile_cassis().await;
+                engine.note_balances().await;
                 tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             }
         });
