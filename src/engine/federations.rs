@@ -15,9 +15,11 @@ use std::{
 };
 
 use cassis_core::{NetworkId, sats_for_msat};
+use fedimint_api_client::api::{DynGlobalApi, FederationError, ServerError};
 use fedimint_connectors::ConnectorRegistry;
 use fedimint_core::{
     base32::{self, FEDIMINT_PREFIX},
+    config::ClientConfig,
     invite_code::InviteCode,
 };
 use fedimint_eventlog::EventLogId;
@@ -35,6 +37,10 @@ const ACTIVE_KEY: &str = "setting/active-federation";
 const DEPOSIT_WAIT: Duration = Duration::from_secs(7 * 24 * 3600);
 /// How long a federation has to send its config when joining: the client retries forever.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long one attempt at downloading the config waits for the guardians to answer.
+const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long to wait between two attempts at downloading the config.
+const ATTEMPT_PAUSE: Duration = Duration::from_secs(2);
 
 /// A federation whose client is open.
 #[derive(Clone)]
@@ -126,6 +132,124 @@ fn parse_invite(text: &str) -> Result<(String, InviteCode), String> {
         .trim_start_matches('/');
     let invite = InviteCode::from_str(text).map_err(|e| format!("not an invite code: {e}"))?;
     Ok((text.to_owned(), invite))
+}
+
+/// What an invite code carries: the federation it is for and the guardians to ask for its
+/// config.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InviteInfo {
+    pub federation_id: String,
+    /// Each guardian's number and API address.
+    pub guardians: Vec<(u16, String)>,
+    /// Whether the guardians are only reached with a secret the invite carries.
+    pub api_secret: bool,
+}
+
+/// Read an invite code without joining its federation.
+pub fn read_invite(text: &str) -> Result<InviteInfo, String> {
+    let (_, invite) = parse_invite(text)?;
+    Ok(InviteInfo {
+        federation_id: invite.federation_id().to_string(),
+        guardians: invite
+            .peers()
+            .into_iter()
+            .map(|(peer, url)| (peer.to_usize() as u16, url.to_string()))
+            .collect(),
+        api_secret: invite.api_secret().is_some(),
+    })
+}
+
+/// Download the config of the federation of `invite`, saying why it could not be when it could
+/// not: the reason of the last attempt, guardian by guardian.
+async fn download_config(
+    connectors: &ConnectorRegistry,
+    invite: &InviteCode,
+) -> Result<ClientConfig, String> {
+    let api = DynGlobalApi::new(
+        connectors.clone(),
+        invite.peers(),
+        invite.api_secret().as_deref(),
+    )
+    .map_err(|e| format!("cannot reach the guardians: {e:#}"))?;
+    let deadline = tokio::time::Instant::now() + JOIN_TIMEOUT;
+    let mut attempts = 0;
+    let reason = loop {
+        attempts += 1;
+        let attempt = fedimint_api_client::try_download_client_config(
+            connectors,
+            &api,
+            invite.federation_id(),
+            invite.api_secret(),
+        );
+        let reason = match tokio::time::timeout(ATTEMPT_TIMEOUT, attempt).await {
+            Ok(Ok((config, _))) => return Ok(config),
+            Ok(Err(e)) => describe_download_error(invite, &e),
+            Err(_) => format!(
+                "no guardian answered within {} seconds",
+                ATTEMPT_TIMEOUT.as_secs()
+            ),
+        };
+        if tokio::time::Instant::now() + ATTEMPT_PAUSE >= deadline {
+            break reason;
+        }
+        tokio::time::sleep(ATTEMPT_PAUSE).await;
+    };
+    Err(format!(
+        "The federation could not be joined after {attempts} attempts in {} seconds. {reason}",
+        JOIN_TIMEOUT.as_secs()
+    ))
+}
+
+/// Why downloading a config failed, naming each guardian that failed and how.
+fn describe_download_error(invite: &InviteCode, error: &anyhow::Error) -> String {
+    let Some(error) = error.downcast_ref::<FederationError>() else {
+        return format!("{}.", sentence(&format!("{error:#}")));
+    };
+    let peers = invite.peers();
+    let mut lines = Vec::new();
+    if let Some(general) = &error.general {
+        lines.push(format!("{}.", sentence(&format!("{general:#}"))));
+    }
+    for (peer, e) in &error.peer_errors {
+        let address = peers
+            .get(peer)
+            .map(|url| format!(" ({url})"))
+            .unwrap_or_default();
+        lines.push(format!(
+            "Guardian {}{address}: {}.",
+            peer.to_usize(),
+            describe_server_error(e)
+        ));
+    }
+    if lines.is_empty() {
+        lines.push(format!("{}.", sentence(&error.to_string())));
+    }
+    lines.join("\n")
+}
+
+fn describe_server_error(error: &ServerError) -> String {
+    match error {
+        ServerError::ConditionFailed(_) => {
+            "it sent the config of another federation than the invite code names".to_owned()
+        }
+        ServerError::Connection(e) => format!("cannot connect: {e:#}"),
+        ServerError::Transport(e) => format!("the connection failed: {e:#}"),
+        ServerError::InvalidPeerUrl { url, source } => format!("bad address {url}: {source:#}"),
+        ServerError::InvalidRpcId(_) => {
+            "it does not know the request: it may run a different fedimint version".to_owned()
+        }
+        other => format!("{other:#}"),
+    }
+}
+
+/// `text` starting with a capital letter, without a final period.
+fn sentence(text: &str) -> String {
+    let text = text.trim().trim_end_matches('.');
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
 }
 
 /// Whether `text` is an invite code, in either of its forms (`fed1…` or `fedimint…`).
@@ -302,17 +426,8 @@ impl Engine {
             let connectors = ConnectorRegistry::build_from_client_defaults()
                 .bind()
                 .await
-                .map_err(|e| format!("cannot reach the network: {e}"))?;
-            let (config, _) = tokio::time::timeout(
-                JOIN_TIMEOUT,
-                fedimint_api_client::download_from_invite_code(&connectors, &invite),
-            )
-            .await
-            .map_err(|_| {
-                "The federation does not answer. Check the invite code and your connection."
-                    .to_owned()
-            })?
-            .map_err(|e| format!("the federation does not answer: {e}"))?;
+                .map_err(|e| format!("cannot reach the network: {e:#}"))?;
+            let config = download_config(&connectors, &invite).await?;
             let name = config
                 .global
                 .federation_name()
@@ -615,6 +730,23 @@ mod tests {
     fn strips_bitcoin_uris() {
         assert_eq!(parse_address(" bitcoin:bc1qxyz?amount=0.1 "), "bc1qxyz");
         assert_eq!(parse_address("tb1qabc"), "tb1qabc");
+    }
+
+    #[test]
+    fn reads_what_an_invite_carries() {
+        let invite = InviteCode::new(
+            "wss://example.com/".parse().unwrap(),
+            fedimint_core::PeerId::from(0),
+            fedimint_core::config::FederationId::dummy(),
+            None,
+        );
+        let info = read_invite(&invite.to_string()).unwrap();
+        assert_eq!(
+            info.federation_id,
+            fedimint_core::config::FederationId::dummy().to_string()
+        );
+        assert_eq!(info.guardians, vec![(0, "wss://example.com/".to_owned())]);
+        assert!(!info.api_secret);
     }
 
     #[test]

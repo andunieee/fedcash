@@ -2741,6 +2741,7 @@ name = "fedcash"
 version = "0.1.0"
 dependencies = [
  "android_logger",
+ "anyhow",
  "async-trait",
  "bitcoin",
  "cassis-core",

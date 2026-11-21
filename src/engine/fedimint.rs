@@ -132,7 +132,7 @@ impl FedimintWallet {
         let joined = Client::is_initialized(&db).await;
         let mut builder = Client::builder()
             .await
-            .map_err(|e| format!("cannot build the client: {e}"))?;
+            .map_err(|e| format!("cannot build the client: {e:#}"))?;
         // The modules fedimintd enables by default since 0.12: mintv2 holds the ecash, lnv2 the
         // HTLCs, walletv2 pegs in and out.
         builder.with_module(MintClientInit);
@@ -142,17 +142,17 @@ impl FedimintWallet {
             builder
                 .open(connectors, db, root_secret)
                 .await
-                .map_err(|e| format!("cannot open the client: {e}"))?
+                .map_err(|e| format!("cannot open the client: {e:#}"))?
         } else {
             let invite =
                 InviteCode::from_str(invite).map_err(|e| format!("not an invite code: {e}"))?;
             builder
                 .preview(connectors.clone(), &invite)
                 .await
-                .map_err(|e| format!("the federation does not answer: {e}"))?
+                .map_err(|e| format!("the federation does not answer: {e:#}"))?
                 .join(db, root_secret)
                 .await
-                .map_err(|e| format!("cannot join the federation: {e}"))?
+                .map_err(|e| format!("cannot join the federation: {e:#}"))?
         };
         let client: ClientHandleArc = Arc::new(client);
         client

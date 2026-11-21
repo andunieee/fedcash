@@ -1,6 +1,12 @@
 use freya::{clipboard::Clipboard, icons::lucide, prelude::*, router::RouterContext};
 
-use crate::{app::Route, engine::FederationView, fmt, state::Handoff, ui::*};
+use crate::{
+    app::Route,
+    engine::{FederationView, InviteInfo, read_invite},
+    fmt,
+    state::Handoff,
+    ui::*,
+};
 
 /// The federations joined: one is in use at a time, and any other can be switched to. New ones
 /// are joined with an invite code.
@@ -258,6 +264,11 @@ impl Component for JoinFederation {
             });
         };
 
+        // What the invite code says, while it is being joined and when that failed.
+        let info = (busy() || error.read().is_some())
+            .then(|| read_invite(&invite.read()).ok())
+            .flatten();
+
         rect()
             .width(Size::fill())
             .padding(14.)
@@ -268,6 +279,7 @@ impl Component for JoinFederation {
                 value: invite,
                 placeholder: "Invite code (fed1…)",
             })
+            .maybe_child(info.map(invite_details))
             .maybe_child(error.read().clone().map(|e| notice(e, NEGATIVE)))
             .child(
                 wide_button(if busy() { "Joining…" } else { "Join" })
@@ -276,4 +288,30 @@ impl Component for JoinFederation {
                     .on_press(join),
             )
     }
+}
+
+/// The federation and guardians an invite code names.
+fn invite_details(info: InviteInfo) -> Rect {
+    let colors = palette();
+    let mut rows = vec![kv_row("Federation ID", info.federation_id)];
+    rows.extend(
+        info.guardians
+            .into_iter()
+            .map(|(peer, url)| kv_row(format!("Guardian {peer}"), url)),
+    );
+    if info.api_secret {
+        rows.push(kv_row("API secret", "Included"));
+    }
+    rect()
+        .width(Size::fill())
+        .spacing(6.)
+        .child(
+            label()
+                .font_size(13.)
+                .font_weight(FontWeight::BOLD)
+                .color(colors.text_secondary)
+                .text("IN THIS INVITE")
+                .margin((0., 4.)),
+        )
+        .child(card(rows).background(colors.background))
 }

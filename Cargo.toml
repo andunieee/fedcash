@@ -32,6 +32,7 @@ fedimint-lnv2-client = { git = "https://github.com/fedimint/fedimint", rev = "cf
 fedimint-walletv2-client = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
 fedimint-rocksdb = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
 orangedb = "0.3.0"
+anyhow = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
