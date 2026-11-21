@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A federation: a pediment over four guardian columns, in the wallet's accent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#7A6EFF"
+        android:pathData="M54,30L78,42L30,42Z"/>
+    <path
+        android:fillColor="#7A6EFF"
+        android:pathData="M34,46h6v18h-6z M45,46h6v18h-6z M57,46h6v18h-6z M68,46h6v18h-6z"/>
+    <path
+        android:fillColor="#7A6EFF"
+        android:pathData="M30,68h48v6h-48z"/>
+</vector>
