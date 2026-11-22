@@ -37,7 +37,7 @@ impl Component for HomeScreen {
             }
         });
 
-        let body: Element = match &*data.state() {
+        let body: Element = match &*data.read() {
             FutureState::Fulfilled(Ok(Some((summary, txs)))) => columns(
                 wide,
                 rect()

@@ -19,7 +19,7 @@ impl Component for ActivityScreen {
             }
         });
 
-        let body: Element = match &*txs.state() {
+        let body: Element = match &*txs.read() {
             FutureState::Fulfilled(Ok(list)) if list.is_empty() => {
                 empty_state("No transactions yet.").into_element()
             }

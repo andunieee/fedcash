@@ -160,7 +160,7 @@ impl Component for PayScreen {
             }
         });
 
-        let recent_rows: Vec<Element> = match &*recent.state() {
+        let recent_rows: Vec<Element> = match &*recent.read() {
             FutureState::Fulfilled(Ok(flows)) => flows
                 .iter()
                 .filter_map(|flow| {

@@ -32,7 +32,7 @@ impl Component for SendEcashScreen {
                 async move { engine.summary().await }
             }
         });
-        let available = match &*balance.state() {
+        let available = match &*balance.read() {
             FutureState::Fulfilled(Ok(Some(summary))) => Some(summary.balance_sat),
             _ => None,
         };
