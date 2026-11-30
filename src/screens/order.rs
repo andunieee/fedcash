@@ -248,6 +248,19 @@ impl Component for PayCard {
         let mut state = self.state;
         let offer = self.offer.clone();
         let can_pay = offer.enough && !busy();
+        // The sheet can be closed while it pays: the payment continues in the background.
+        let status = busy().then(|| {
+            status_hero(
+                lucide::loader(),
+                ACCENT,
+                "Payment pending",
+                Some(
+                    "Locking your coins and paying the invoice. You can close this, the payment \
+                     continues in the background."
+                        .to_string(),
+                ),
+            )
+        });
 
         let pay = {
             let (engine, offer) = (engine.clone(), offer.clone());
@@ -280,6 +293,7 @@ impl Component for PayCard {
         rect()
             .width(Size::fill())
             .spacing(14.)
+            .maybe_child(status)
             .child(
                 label()
                     .font_size(13.)

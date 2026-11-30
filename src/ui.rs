@@ -294,6 +294,39 @@ impl Component for CopyButton {
     }
 }
 
+/// A large, tinted mark at the top of a payment screen: its icon, the state the payment is in,
+/// and a line of detail. Pending payments pass [`ACCENT`], failed ones [`NEGATIVE`].
+pub fn status_hero(
+    bytes: Bytes,
+    color: Color,
+    title: impl Into<String>,
+    detail: Option<String>,
+) -> Rect {
+    rect()
+        .width(Size::fill())
+        .center()
+        .spacing(8.)
+        .padding((20., 16.))
+        .corner_radius(18.)
+        .background(color.with_a(24))
+        .child(icon_badge(bytes, 72., color, color.with_a(40)))
+        .child(
+            label()
+                .font_size(22.)
+                .font_weight(FontWeight::BOLD)
+                .color(color)
+                .text(title.into()),
+        )
+        .maybe_child(detail.map(|detail| {
+            paragraph()
+                .width(Size::fill())
+                .text_align(TextAlign::Center)
+                .font_size(13.)
+                .color(palette().text_secondary)
+                .span(detail)
+        }))
+}
+
 pub fn empty_state(text: &'static str) -> Rect {
     rect()
         .width(Size::fill())
@@ -776,9 +809,35 @@ impl Component for TxDetail {
             TxStatus::Done => "Done",
             TxStatus::Failed => "Failed",
         };
+        let error = tx
+            .details
+            .iter()
+            .rev()
+            .find(|(key, _)| *key == "Error")
+            .map(|(_, value)| value.clone());
+        let hero = match tx.status {
+            TxStatus::Pending => Some(status_hero(
+                lucide::clock(),
+                ACCENT,
+                "Pending",
+                Some("Waiting for it to settle.".to_string()),
+            )),
+            TxStatus::Failed => Some(status_hero(
+                lucide::circle_alert(),
+                NEGATIVE,
+                "Failed",
+                Some(
+                    error
+                        .clone()
+                        .unwrap_or_else(|| "The payment did not go through.".to_string()),
+                ),
+            )),
+            TxStatus::Done => None,
+        };
         rect()
             .width(Size::fill())
             .spacing(12.)
+            .maybe_child(hero)
             .child(
                 rect()
                     .horizontal()
