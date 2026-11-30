@@ -252,11 +252,7 @@ fn recent(txs: &[TxView]) -> Rect {
                         .font_weight(FontWeight::BOLD)
                         .text("Latest activity"),
                 )
-                .child(icon(
-                    lucide::chevron_right(),
-                    20.,
-                    palette().text_secondary,
-                )),
+                .child(icon(lucide::chevron_right(), 20., palette().text_secondary)),
         )
         .child(if txs.is_empty() {
             empty_state("Nothing here yet.").into_element()

@@ -410,7 +410,12 @@ impl Component for ReceiveCard {
                 );
                 spawn(async move {
                     let outcome = engine
-                        .invoice_for_offer(request.amount_sat, request.description.clone(), None, peer)
+                        .invoice_for_offer(
+                            request.amount_sat,
+                            request.description.clone(),
+                            None,
+                            peer,
+                        )
                         .await;
                     bump(refresh);
                     busy.set(false);
