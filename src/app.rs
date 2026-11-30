@@ -111,31 +111,42 @@ pub fn app() -> impl IntoElement {
     }
 }
 
-#[derive(Routable, Clone, PartialEq)]
-#[rustfmt::skip]
-pub enum Route {
-    #[layout(Shell)]
-        #[route("/", HomeScreen)]
-        Home,
-        #[route("/deposit", DepositScreen)]
-        Deposit,
-        #[route("/withdraw", WithdrawScreen)]
-        Withdraw,
-        #[route("/send", SendEcashScreen)]
-        SendEcash,
-        #[route("/receive", ReceiveEcashScreen)]
-        ReceiveEcash,
-        #[route("/federations", FederationsScreen)]
-        Federations,
-        #[route("/activity", ActivityScreen)]
-        Activity,
-        #[route("/pay", PayScreen)]
-        Pay,
-        #[route("/order", OrderScreen)]
-        Order,
-        #[route("/settings", SettingsScreen)]
-        Settings,
+mod route {
+    // The router parses each path segment with `map_err`, and a `String` segment cannot fail, so
+    // the closure it writes takes an uninhabited error and the compiler calls the body
+    // unreachable. Only scoping the allow over the derive's output silences it.
+    #![allow(unreachable_code)]
+
+    use super::*;
+
+    #[derive(Routable, Clone, PartialEq)]
+    #[rustfmt::skip]
+    pub enum Route {
+        #[layout(Shell)]
+            #[route("/", HomeScreen)]
+            Home,
+            #[route("/deposit", DepositScreen)]
+            Deposit,
+            #[route("/withdraw", WithdrawScreen)]
+            Withdraw,
+            #[route("/send", SendEcashScreen)]
+            SendEcash,
+            #[route("/receive", ReceiveEcashScreen)]
+            ReceiveEcash,
+            #[route("/federations", FederationsScreen)]
+            Federations,
+            #[route("/activity", ActivityScreen)]
+            Activity,
+            #[route("/pay", PayScreen)]
+            Pay,
+            #[route("/order", OrderScreen)]
+            Order,
+            #[route("/settings", SettingsScreen)]
+            Settings,
+    }
 }
+
+pub use route::Route;
 
 impl Route {
     /// The tab a screen belongs to.
