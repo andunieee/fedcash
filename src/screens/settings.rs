@@ -82,7 +82,7 @@ impl Component for SettingsScreen {
                     .width(Size::fill())
                     .spacing(20.)
                     .child(section(
-                        "Route sources",
+                        "Cassis routes source",
                         rect()
                             .width(Size::fill())
                             .padding((12., 0.))
