@@ -200,7 +200,7 @@ fn actions() -> Rect {
         .spacing(10.)
         .child(row(
             tile(
-                "Receive",
+                "Request",
                 "Ecash notes",
                 lucide::arrow_down_left(),
                 Route::ReceiveEcash,
@@ -239,19 +239,24 @@ fn recent(txs: &[TxView]) -> Rect {
             rect()
                 .horizontal()
                 .width(Size::fill())
-                .content(Content::flex())
                 .cross_align(Alignment::center())
-                .child(rect().width(Size::flex(1.)).child(heading("Activity")))
+                .padding((0., 4.))
+                .spacing(4.)
+                .cursor(CursorIcon::Pointer)
+                .on_press(|_| {
+                    let _ = RouterContext::get().push(Route::Activity);
+                })
                 .child(
                     label()
-                        .font_size(13.)
-                        .color(ACCENT)
-                        .cursor(CursorIcon::Pointer)
-                        .on_press(|_| {
-                            let _ = RouterContext::get().replace(Route::Activity);
-                        })
-                        .text("See all"),
-                ),
+                        .font_size(18.)
+                        .font_weight(FontWeight::BOLD)
+                        .text("Latest activity"),
+                )
+                .child(icon(
+                    lucide::chevron_right(),
+                    20.,
+                    palette().text_secondary,
+                )),
         )
         .child(if txs.is_empty() {
             empty_state("Nothing here yet.").into_element()

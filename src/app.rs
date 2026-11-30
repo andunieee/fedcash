@@ -156,15 +156,15 @@ impl Route {
                 Route::Home
             }
             Route::Order => Route::Pay,
+            Route::Activity => Route::Home,
             other => other.clone(),
         }
     }
 }
 
-const TABS: [(Route, &str, fn() -> Bytes); 5] = [
+const TABS: [(Route, &str, fn() -> Bytes); 4] = [
     (Route::Home, "Wallet", lucide::wallet),
     (Route::Pay, "Pay", lucide::qr_code),
-    (Route::Activity, "Activity", lucide::list),
     (Route::Federations, "Federations", lucide::landmark),
     (Route::Settings, "Settings", lucide::settings),
 ];

@@ -77,6 +77,11 @@ pub fn normalize_relay(relay: &str) -> Option<String> {
     Some(format!("{scheme}://{host}"))
 }
 
+/// A relay as the settings show it: `wss://` goes without saying, `ws://` is spelled out.
+pub fn display_relay(relay: &str) -> &str {
+    relay.strip_prefix("wss://").unwrap_or(relay)
+}
+
 fn route_hop(hop: &RouteAnnouncement) -> RouteHop {
     RouteHop {
         node: hop.node_pubkey.to_string(),

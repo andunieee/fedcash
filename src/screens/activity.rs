@@ -32,6 +32,6 @@ impl Component for ActivityScreen {
             _ => loading("Loading…").into_element(),
         };
 
-        page("Activity", false, body)
+        page("Activity", true, body)
     }
 }

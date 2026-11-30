@@ -1,9 +1,18 @@
 use freya::prelude::*;
 
 use crate::{
-    engine::{DEFAULT_RELAYS, normalize_relay},
+    engine::{DEFAULT_RELAYS, display_relay, normalize_relay},
     ui::*,
 };
+
+/// The relays as the setting shows them, without the `wss://` they all have.
+fn shown(relays: &[String]) -> String {
+    relays
+        .iter()
+        .map(|relay| display_relay(relay))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 
 #[derive(PartialEq)]
 pub struct SettingsScreen;
@@ -13,11 +22,13 @@ impl Component for SettingsScreen {
         let engine = use_engine();
         let mut show_phrase = use_state(|| false);
         let colors = palette();
-        let relays = use_state({
+        let mut relays = use_state({
             let engine = engine.clone();
-            move || engine.relays().join(", ")
+            move || shown(&engine.relays())
         });
         let mut relay_message = use_state(|| None::<Result<String, String>>);
+
+        let current = shown(&engine.relays());
 
         let phrase = if show_phrase() {
             engine.recovery_phrase()
@@ -33,17 +44,11 @@ impl Component for SettingsScreen {
                     .width(Size::fill())
                     .spacing(20.)
                     .child(section(
-                        "Nostr relays",
+                        "Route sources",
                         rect()
                             .width(Size::fill())
                             .padding((12., 0.))
                             .spacing(10.)
-                            .child(
-                                label()
-                                    .font_size(12.)
-                                    .color(colors.text_secondary)
-                                    .text("Where Cassis routes are looked up when a payment needs one. Separate them with commas."),
-                            )
                             .child(Input::new(relays).width(Size::fill()).placeholder("nos.lol, relay.primal.net"))
                             .maybe_child(relay_message.read().clone().map(|m| match m {
                                 Ok(text) => notice(text, POSITIVE),
@@ -52,6 +57,7 @@ impl Component for SettingsScreen {
                             .child(
                                 button()
                                     .outline()
+                                    .enabled(relays.read().trim() != current)
                                     .on_press({
                                         let engine = engine.clone();
                                         move |_| {
@@ -61,8 +67,9 @@ impl Component for SettingsScreen {
                                                 .filter_map(normalize_relay)
                                                 .collect();
                                             relay_message.set(Some(
-                                                engine.set_relays(list).map(|_| "Saved.".to_owned()),
+                                                engine.set_relays(list.clone()).map(|_| "Saved.".to_owned()),
                                             ));
+                                            relays.set(shown(&list));
                                         }
                                     })
                                     .child("Save relays"),
@@ -71,7 +78,9 @@ impl Component for SettingsScreen {
                                 button().outline().on_press({
                                     let mut relays = relays;
                                     move |_| {
-                                        relays.set(DEFAULT_RELAYS.join(", "));
+                                        let defaults: Vec<String> =
+                                            DEFAULT_RELAYS.iter().map(|r| (*r).to_owned()).collect();
+                                        relays.set(shown(&defaults));
                                         relay_message.set(None);
                                     }
                                 })
