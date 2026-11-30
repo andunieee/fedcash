@@ -182,90 +182,92 @@ impl Component for Shell {
             .height(if wide { Size::fill() } else { Size::flex(1.) })
             .child(Outlet::<Route>::new());
 
-        let root = rect()
+        let rail = rect()
+            .width(Size::px(RAIL))
+            .height(Size::fill())
+            .padding((20., 12.))
+            .spacing(6.)
+            .background(colors.surface_tertiary)
+            .border(
+                Border::new()
+                    .fill(colors.border)
+                    .width(BorderWidth {
+                        right: 1.,
+                        ..Default::default()
+                    })
+                    .alignment(BorderAlignment::Inner),
+            )
+            .child(
+                rect()
+                    .horizontal()
+                    .spacing(10.)
+                    .padding((0., 8., 18., 8.))
+                    .cross_align(Alignment::center())
+                    .child(icon(lucide::landmark(), 24., ACCENT))
+                    .child(
+                        label()
+                            .font_size(20.)
+                            .font_weight(FontWeight::BOLD)
+                            .text("Fedcash"),
+                    ),
+            )
+            .children(TABS.map(|(route, name, glyph)| {
+                NavItem {
+                    route,
+                    label: name,
+                    icon: glyph(),
+                    wide: true,
+                }
+                .into_element()
+            }));
+
+        let tabs = rect()
+            .horizontal()
+            .width(Size::fill())
+            .content(Content::flex())
+            .padding((8., 4., BOTTOM_INSET, 4.))
+            .background(colors.surface_tertiary)
+            .border(
+                Border::new()
+                    .fill(colors.border)
+                    .width(BorderWidth {
+                        top: 1.,
+                        ..Default::default()
+                    })
+                    .alignment(BorderAlignment::Inner),
+            )
+            .children(TABS.map(|(route, name, glyph)| {
+                NavItem {
+                    route,
+                    label: name,
+                    icon: glyph(),
+                    wide: false,
+                }
+                .into_element()
+            }));
+
+        // The page keeps its place in the tree in both layouts: moving it would mount it anew
+        // when the window crosses the breakpoint, and an open order would be lost.
+        rect()
             .native_router()
             .expanded()
+            .direction(if wide {
+                Direction::Horizontal
+            } else {
+                Direction::Vertical
+            })
             .content(Content::flex())
             .theme_background()
             .theme_color()
-            .padding((insets.top, insets.right, insets.bottom, insets.left));
-
-        if wide {
-            root.horizontal()
-                .child(
-                    rect()
-                        .width(Size::px(RAIL))
-                        .height(Size::fill())
-                        .padding((20., 12.))
-                        .spacing(6.)
-                        .background(colors.surface_tertiary)
-                        .border(
-                            Border::new()
-                                .fill(colors.border)
-                                .width(BorderWidth {
-                                    right: 1.,
-                                    ..Default::default()
-                                })
-                                .alignment(BorderAlignment::Inner),
-                        )
-                        .child(
-                            rect()
-                                .horizontal()
-                                .spacing(10.)
-                                .padding((0., 8., 18., 8.))
-                                .cross_align(Alignment::center())
-                                .child(icon(lucide::landmark(), 24., ACCENT))
-                                .child(
-                                    label()
-                                        .font_size(20.)
-                                        .font_weight(FontWeight::BOLD)
-                                        .text("Fedcash"),
-                                ),
-                        )
-                        .children(TABS.map(|(route, name, glyph)| {
-                            NavItem {
-                                route,
-                                label: name,
-                                icon: glyph(),
-                                wide: true,
-                            }
-                            .into_element()
-                        })),
-                )
-                .child(outlet)
-        } else {
-            root.child(outlet).child(
-                // Over the keyboard the tabs would only take room from the field being typed in.
-                if insets.keyboard {
-                    rect()
-                } else {
-                    rect()
-                        .horizontal()
-                        .width(Size::fill())
-                        .content(Content::flex())
-                        .padding((8., 4., BOTTOM_INSET, 4.))
-                        .background(colors.surface_tertiary)
-                        .border(
-                            Border::new()
-                                .fill(colors.border)
-                                .width(BorderWidth {
-                                    top: 1.,
-                                    ..Default::default()
-                                })
-                                .alignment(BorderAlignment::Inner),
-                        )
-                        .children(TABS.map(|(route, name, glyph)| {
-                            NavItem {
-                                route,
-                                label: name,
-                                icon: glyph(),
-                                wide: false,
-                            }
-                            .into_element()
-                        }))
-                },
-            )
-        }
+            .padding((insets.top, insets.right, insets.bottom, insets.left))
+            .child(if wide { rail } else { rect() })
+            .child(outlet)
+            // Over the keyboard the tabs would only take room from the field being typed in.
+            .child(if wide || insets.keyboard {
+                rect()
+            } else {
+                tabs
+            })
     }
 }
 
