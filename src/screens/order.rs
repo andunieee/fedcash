@@ -344,9 +344,8 @@ impl Component for PayCard {
                     .on_press(pay),
             )
             .child(
-                wide_button("Not now")
+                wide_button(if busy() { "Close" } else { "Not now" })
                     .flat()
-                    .enabled(!busy())
                     .on_press(move |_| state.set(None)),
             )
     }
