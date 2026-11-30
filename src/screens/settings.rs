@@ -14,6 +14,44 @@ fn shown(relays: &[String]) -> String {
         .join(", ")
 }
 
+/// The words of a recovery phrase in a numbered grid.
+fn seed_grid(phrase: &str) -> Rect {
+    let colors = palette();
+    let words: Vec<String> = phrase.split_whitespace().map(str::to_owned).collect();
+
+    rect()
+        .width(Size::fill())
+        .spacing(8.)
+        .children(words.chunks(3).enumerate().map(|(row, words)| {
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .content(Content::flex())
+                .spacing(8.)
+                // The number goes above the word, not beside it: beside it, the widest words
+                // ("mushroom") don't fit a third of a 360dp-wide phone and wrap mid-word.
+                .children(words.iter().enumerate().map(|(col, word)| {
+                    rect()
+                        .width(Size::flex(1.))
+                        .spacing(2.)
+                        .padding((8., 10.))
+                        .corner_radius(10.)
+                        .background(colors.surface_primary)
+                        .child(
+                            label()
+                                .font_size(12.)
+                                .color(colors.text_secondary)
+                                .text(format!("{}", row * 3 + col + 1)),
+                        )
+                        .child(
+                            SelectableText::new()
+                                .font_weight(FontWeight::BOLD)
+                                .span(word.clone()),
+                        )
+                }))
+        }))
+}
+
 #[derive(PartialEq)]
 pub struct SettingsScreen;
 
@@ -94,7 +132,7 @@ impl Component for SettingsScreen {
                             .padding((12., 0.))
                             .spacing(10.)
                             .child(if show_phrase() {
-                                SelectableText::new().span(phrase).into_element()
+                                seed_grid(&phrase).into_element()
                             } else {
                                 label().text(phrase).into_element()
                             })
