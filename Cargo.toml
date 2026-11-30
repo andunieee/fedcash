@@ -16,7 +16,7 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 getrandom = "0.3"
 log = "0.4"
 freya-hypereffect = { path = "../freya-hypereffect" }
-freya-cop = "0.1.0"
+freya-cop = "0.3.0"
 hypereffect = { path = "../hypereffect/rust/hypereffect" }
 cassis-core = { git = "https://github.com/andunieee/cassis", rev = "91380cd118223c752e58921405e2e6b78d0814b2" }
 cassis-wallet = { git = "https://github.com/andunieee/cassis", rev = "91380cd118223c752e58921405e2e6b78d0814b2", default-features = false }

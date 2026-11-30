@@ -95,7 +95,7 @@ impl Skin for FedcashSkin {
 
     fn progress(&self, props: ProgressProps) -> Element {
         let colors = palette();
-        let fraction = props.fraction.clamp(0., 1.);
+        let fraction = props.fraction.unwrap_or(0.).clamp(0., 1.);
         rect()
             .width(Size::fill())
             .spacing(6.)

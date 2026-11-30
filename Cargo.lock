@@ -1466,7 +1466,7 @@ dependencies = [
  "cassis-networks",
  "clap",
  "futures",
- "hypereffect",
+ "hypereffect 0.6.3",
  "iroh 1.0.3",
  "iroh-base 1.0.3",
  "lowercase-hex",
@@ -2762,7 +2762,7 @@ dependencies = [
  "freya-hypereffect",
  "freya-winit",
  "getrandom 0.3.4",
- "hypereffect",
+ "hypereffect 0.7.0",
  "jni 0.22.4",
  "log",
  "lowercase-hex",
@@ -3536,19 +3536,21 @@ dependencies = [
  "freya-sdk",
  "futures-channel",
  "paste",
+ "reqwest 0.12.28",
  "torin",
  "tracing",
+ "url",
 ]
 
 [[package]]
 name = "freya-cop"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "async-channel",
  "base64 0.22.1",
  "freya",
  "freya-hypereffect",
- "hypereffect",
+ "hypereffect 0.7.0",
  "iroh 1.0.3",
  "rand 0.8.7",
  "reqwest 0.12.28",
@@ -3615,12 +3617,14 @@ dependencies = [
 
 [[package]]
 name = "freya-hypereffect"
-version = "0.1.1"
+version = "0.2.4"
 dependencies = [
  "base64 0.22.1",
  "bytes",
  "freya",
- "hypereffect",
+ "freya-components",
+ "hypereffect 0.7.0",
+ "serde",
 ]
 
 [[package]]
@@ -4693,6 +4697,17 @@ dependencies = [
 [[package]]
 name = "hypereffect"
 version = "0.6.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "51fed57ea32950c8b667334c4cc48241e4f7d246730f19f25b60856e6caf7a43"
+dependencies = [
+ "cel",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "hypereffect"
+version = "0.7.0"
 dependencies = [
  "cel",
  "serde",
@@ -8640,6 +8655,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "encoding_rs",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "h2",

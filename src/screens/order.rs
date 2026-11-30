@@ -19,12 +19,11 @@ use crate::{
 enum Sheet {
     Pay {
         offer: PaymentOffer,
-        memo: Option<String>,
     },
     /// The server offers money.
     Receive {
         request: InvoiceRequest,
-        /// The federation in use, if it can be paid on one of the networks offered.
+        /// The federation in use, if one is open: Cassis routes the payment to it.
         federation: Option<String>,
     },
     Message(Result<String, String>),
@@ -136,17 +135,19 @@ fn remember(engine: &Engine, session: &CopSession) {
 
 fn handle_event(engine: &Engine, mut sheet: State<Option<Sheet>>, event: CopEvent) {
     match event {
-        CopEvent::Invoice(InvoiceOffer { invoice, memo }) => {
+        CopEvent::Invoice(InvoiceOffer { invoice }) => {
             let engine = engine.clone();
             spawn(async move {
                 match engine.offer(invoice).await {
-                    Ok(offer) => sheet.set(Some(Sheet::Pay { offer, memo })),
+                    Ok(offer) => sheet.set(Some(Sheet::Pay { offer })),
                     Err(e) => sheet.set(Some(Sheet::Message(Err(e)))),
                 }
             });
         }
         CopEvent::InvoiceRequest(request) => {
-            let federation = engine.can_receive_on(&request.networks);
+            // Cassis routes the payment, so the federation in use can receive it however the
+            // server names the networks it pays on.
+            let federation = engine.receiving_federation();
             sheet.set(Some(Sheet::Receive {
                 request,
                 federation,
@@ -175,9 +176,7 @@ impl PartialEq for SheetView {
 impl PartialEq for Sheet {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (Sheet::Pay { offer: a, memo: x }, Sheet::Pay { offer: b, memo: y }) => {
-                a == b && x == y
-            }
+            (Sheet::Pay { offer: a }, Sheet::Pay { offer: b }) => a == b,
             (
                 Sheet::Receive {
                     request: a,
@@ -201,9 +200,8 @@ impl Component for SheetView {
         let card = sheet();
 
         match &self.sheet {
-            Sheet::Pay { offer, memo } => overlay(card.child(PayCard {
+            Sheet::Pay { offer } => overlay(card.child(PayCard {
                 offer: offer.clone(),
-                memo: memo.clone(),
                 state,
                 peer: self.peer.clone(),
                 cop_session: self.session.borrow().session().to_owned(),
@@ -236,7 +234,6 @@ impl Component for SheetView {
 #[derive(PartialEq)]
 struct PayCard {
     offer: PaymentOffer,
-    memo: Option<String>,
     state: State<Option<Sheet>>,
     peer: Option<String>,
     cop_session: String,
@@ -256,7 +253,6 @@ impl Component for PayCard {
             let (engine, offer) = (engine.clone(), offer.clone());
             let notes = PaymentNotes {
                 peer: self.peer.clone(),
-                memo: self.memo.clone(),
                 cop_session: Some(self.cop_session.clone()),
             };
             move |_| {
@@ -304,9 +300,8 @@ impl Component for PayCard {
                         offer
                             .description
                             .clone()
-                            .map(|d| kv_row("For", d).into_element()),
+                            .map(|d| kv_row("Description", d).into_element()),
                     )
-                    .maybe_child(self.memo.clone().map(|m| kv_row("Note", m).into_element()))
                     .child(kv_row("Expires", fmt::when(offer.expires_at))),
             )
             .child(match &offer.federation {
@@ -402,12 +397,7 @@ impl Component for ReceiveCard {
                 );
                 spawn(async move {
                     let outcome = engine
-                        .invoice_for_offer(
-                            request.amount_sat,
-                            request.memo.clone(),
-                            request.expires_in,
-                            peer,
-                        )
+                        .invoice_for_offer(request.amount_sat, request.description.clone(), None, peer)
                         .await;
                     bump(refresh);
                     busy.set(false);
@@ -440,22 +430,12 @@ impl Component for ReceiveCard {
             )
             .maybe_child(
                 request
-                    .memo
+                    .description
                     .clone()
-                    .map(|m| kv_row("For", m).into_element()),
+                    .map(|d| kv_row("Description", d).into_element()),
             )
             .child(match &self.federation {
-                None => notice(
-                    "The server cannot pay to the federation in use. It can pay on: ".to_owned()
-                        + &request
-                            .networks
-                            .iter()
-                            .map(|n| fmt::short(n))
-                            .collect::<Vec<_>>()
-                            .join(", "),
-                    NEGATIVE,
-                )
-                .into_element(),
+                None => notice("Open a federation to receive first.", NEGATIVE).into_element(),
                 Some(name) => kv_row("Received at", name.clone()).into_element(),
             })
             .child(

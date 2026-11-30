@@ -41,8 +41,6 @@ impl PartialEq for PaymentOffer {
 pub struct PaymentNotes {
     /// Who it is paid to, as the server called itself.
     pub peer: Option<String>,
-    /// Shown in place of the invoice's description.
-    pub memo: Option<String>,
     /// The COP session it is paid in.
     pub cop_session: Option<String>,
 }
@@ -153,7 +151,7 @@ impl Engine {
             let before = wallet.balance_msat().await?;
 
             let mut row = CassisTx {
-                description: notes.memo.or_else(|| offer.description.clone()),
+                description: offer.description.clone(),
                 peer: notes.peer,
                 cop_session: notes.cop_session.map(CopSessionId),
                 ..CassisTx::pending(
@@ -227,14 +225,10 @@ impl Engine {
         .await
     }
 
-    /// The name of the federation in use, if it can receive on one of the `networks` a server
-    /// offered to pay from.
-    pub fn can_receive_on(&self, networks: &[String]) -> Option<String> {
-        let (federation, network, _) = self.active().ok()?;
-        networks
-            .iter()
-            .any(|n| *n == network.0)
-            .then_some(federation.name)
+    /// The name of the federation in use, which receives a server's payment however the server
+    /// names its networks: Cassis routes the payment to it.
+    pub fn receiving_federation(&self) -> Option<String> {
+        self.active().ok().map(|(federation, _, _)| federation.name)
     }
 
     /// Make the invoice that answers an `invoicerequest` offering `amount_sat`, payable to the
