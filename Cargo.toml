@@ -1,7 +1,9 @@
 [package]
 name = "fedcash"
-version = "0.1.0"
 edition = "2024"
+description = "A Fedimint wallet for desktop and Android"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/andunieee/fedcash"
 publish = false
 
 [dependencies]

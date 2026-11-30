@@ -1,0 +1,20 @@
+# Zapstore listing for the Android app. The zapstore job in .github/workflows/release.yml publishes the .apk of each
+# v* GitHub release.
+repository: https://github.com/andunieee/fedcash
+release_filter: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+match: '^fedcash-android-.*\.apk$'
+name: Fedcash
+summary: A Fedimint wallet for desktop and Android
+description: |
+  Fedcash is a Fedimint wallet drawn with Freya. It joins any number of federations with their invite
+  codes, holds their ecash, deposits and withdraws bitcoin, and pays Cassis orders through the Cassis
+  Order Protocol, all from one recovery phrase.
+license: MIT OR Apache-2.0
+website: https://github.com/andunieee/fedcash
+icon: packaging/icons/512.png
+tags:
+  - fedimint
+  - bitcoin
+  - ecash
+  - cassis
+  - wallet

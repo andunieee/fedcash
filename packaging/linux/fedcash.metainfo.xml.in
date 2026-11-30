@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.fedcash.wallet</id>
+  <name>Fedcash</name>
+  <summary>A Fedimint wallet for desktop and Android</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <developer id="dev.fedcash"><name>andunie</name></developer>
+  <description>
+    <p>Fedcash is a Fedimint wallet drawn with Freya. It joins any number of federations with their invite codes, holds their ecash, deposits and withdraws bitcoin, and pays Cassis orders through the Cassis Order Protocol.</p>
+  </description>
+  <launchable type="desktop-id">dev.fedcash.wallet.desktop</launchable>
+  <url type="homepage">https://github.com/andunieee/fedcash</url>
+  <url type="bugtracker">https://github.com/andunieee/fedcash/issues</url>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="@VERSION@" />
+  </releases>
+</component>

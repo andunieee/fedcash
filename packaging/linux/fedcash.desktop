@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Fedcash
+GenericName=Fedimint wallet
+Comment=A Fedimint wallet for desktop and Android
+Exec=fedcash %u
+Icon=dev.fedcash.wallet
+Terminal=false
+Categories=Finance;Utility;
+Keywords=fedimint;bitcoin;ecash;cassis;wallet;
+StartupNotify=true
+StartupWMClass=dev.fedcash.wallet
