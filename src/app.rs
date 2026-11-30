@@ -235,30 +235,35 @@ impl Component for Shell {
                 .child(outlet)
         } else {
             root.child(outlet).child(
-                rect()
-                    .horizontal()
-                    .width(Size::fill())
-                    .content(Content::flex())
-                    .padding((8., 4., BOTTOM_INSET, 4.))
-                    .background(colors.surface_tertiary)
-                    .border(
-                        Border::new()
-                            .fill(colors.border)
-                            .width(BorderWidth {
-                                top: 1.,
-                                ..Default::default()
-                            })
-                            .alignment(BorderAlignment::Inner),
-                    )
-                    .children(TABS.map(|(route, name, glyph)| {
-                        NavItem {
-                            route,
-                            label: name,
-                            icon: glyph(),
-                            wide: false,
-                        }
-                        .into_element()
-                    })),
+                // Over the keyboard the tabs would only take room from the field being typed in.
+                if insets.keyboard {
+                    rect()
+                } else {
+                    rect()
+                        .horizontal()
+                        .width(Size::fill())
+                        .content(Content::flex())
+                        .padding((8., 4., BOTTOM_INSET, 4.))
+                        .background(colors.surface_tertiary)
+                        .border(
+                            Border::new()
+                                .fill(colors.border)
+                                .width(BorderWidth {
+                                    top: 1.,
+                                    ..Default::default()
+                                })
+                                .alignment(BorderAlignment::Inner),
+                        )
+                        .children(TABS.map(|(route, name, glyph)| {
+                            NavItem {
+                                route,
+                                label: name,
+                                icon: glyph(),
+                                wide: false,
+                            }
+                            .into_element()
+                        }))
+                },
             )
         }
     }
