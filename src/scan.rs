@@ -1,21 +1,19 @@
-//! The QR scanner as the screens show it: a viewfinder that shows the camera while it is live, in
-//! a screen or over the whole window. Scanning works on Android only (see [`crate::scanner`]);
-//! elsewhere the viewfinder is only drawn.
+//! The QR scanner as the screens show it: a viewfinder that shows the camera, in a screen or over
+//! the whole window. Scanning works on Android only (see [`crate::scanner`]); elsewhere the
+//! viewfinder is only drawn.
 
-use freya::{animation::*, icons::lucide, prelude::*};
+use freya::{animation::*, prelude::*};
 
 use crate::ui::*;
 
 /// The side of the viewfinder a screen shows.
 pub const VIEWFINDER: f32 = 220.;
 
-/// A square of `size` with the camera in it while `live`, and the scanner's corners and line over
-/// it. Pressing it flips `toggle`, when there is one.
+/// A square of `size` with the camera in it, and the scanner's corners and line over it. The
+/// camera runs for as long as it is on screen.
 #[derive(PartialEq)]
 pub struct Viewfinder {
     pub size: f32,
-    pub live: bool,
-    pub toggle: Option<State<bool>>,
 }
 
 impl Component for Viewfinder {
@@ -30,8 +28,6 @@ impl Component for Viewfinder {
         });
         let progress = scan_line.get().value();
         let inner = self.size - 48.;
-        let live = self.live && cfg!(target_os = "android");
-        let toggle = self.toggle.filter(|_| cfg!(target_os = "android"));
 
         rect()
             .width(Size::px(self.size))
@@ -40,18 +36,7 @@ impl Component for Viewfinder {
             .overflow(Overflow::Clip)
             .background(palette().surface_tertiary)
             .center()
-            .maybe(toggle.is_some(), |el| el.cursor(CursorIcon::Pointer))
-            .on_press(move |_| {
-                if let Some(mut toggle) = toggle {
-                    let on = toggle();
-                    toggle.set(!on);
-                }
-            })
-            .child(if live {
-                feed().into_element()
-            } else {
-                idle(toggle.is_some()).into_element()
-            })
+            .child(feed().into_element())
             .child(corner(true, true))
             .child(corner(true, false))
             .child(corner(false, true))
@@ -69,27 +54,6 @@ impl Component for Viewfinder {
                     .shadow(Shadow::new().blur(12.).color(ACCENT)),
             )
     }
-}
-
-/// The viewfinder while the camera is off.
-fn idle(tappable: bool) -> Rect {
-    rect()
-        .center()
-        .spacing(8.)
-        .cross_align(Alignment::center())
-        .child(icon(
-            lucide::qr_code(),
-            64.,
-            Color::from_af32rgb(0.15, 255, 255, 255),
-        ))
-        .maybe(tappable, |el| {
-            el.child(
-                label()
-                    .font_size(13.)
-                    .color(palette().text_secondary)
-                    .text("Tap to scan"),
-            )
-        })
 }
 
 #[cfg(target_os = "android")]
@@ -171,11 +135,7 @@ pub fn scan_sheet(mut open: State<bool>, hint: &'static str) -> Option<Rect> {
                         .font_weight(FontWeight::BOLD)
                         .text("Scan a QR code"),
                 )
-                .child(Viewfinder {
-                    size: 280.,
-                    live: true,
-                    toggle: None,
-                })
+                .child(Viewfinder { size: 280. })
                 .child(
                     label()
                         .color(palette().text_secondary)

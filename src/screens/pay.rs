@@ -49,6 +49,14 @@ fn classify(raw: &str) -> Scanned {
     }
 }
 
+/// Starts the scanner again when a scanned code did not open anything.
+fn rescan(from_scan: bool) {
+    if from_scan {
+        #[cfg(target_os = "android")]
+        crate::scanner::resume();
+    }
+}
+
 /// Where payments start: scan or paste an order, ecash notes, an invite code or a bitcoin address.
 /// Orders opened before are listed to be reopened.
 #[derive(PartialEq)]
@@ -67,7 +75,7 @@ impl Component for PayScreen {
 
         let open = {
             let engine = engine.clone();
-            move |raw: String| {
+            move |raw: String, from_scan: bool| {
                 if raw.trim().is_empty() || busy() {
                     return;
                 }
@@ -98,10 +106,13 @@ impl Component for PayScreen {
                         input.set(String::new());
                         let _ = RouterContext::get().push(Route::Withdraw);
                     }
-                    Scanned::Lightning => message.set(Some(Err(
-                        "This wallet does not pay over Lightning: ask for a Cassis order instead."
-                            .into(),
-                    ))),
+                    Scanned::Lightning => {
+                        message.set(Some(Err(
+                            "This wallet does not pay over Lightning: ask for a Cassis order instead."
+                                .into(),
+                        )));
+                        rescan(from_scan);
+                    }
                     Scanned::Order(text) => {
                         busy.set(true);
                         let engine = engine.clone();
@@ -117,7 +128,10 @@ impl Component for PayScreen {
                                     input.set(String::new());
                                     let _ = RouterContext::get().push(Route::Order);
                                 }
-                                Err(e) => message.set(Some(Err(e))),
+                                Err(e) => {
+                                    message.set(Some(Err(e)));
+                                    rescan(from_scan);
+                                }
                             }
                             busy.set(false);
                         });
@@ -126,18 +140,15 @@ impl Component for PayScreen {
             }
         };
 
-        let live = use_state(|| false);
-
         #[cfg(target_os = "android")]
         {
             let mut scan = crate::scanner::use_scan_result();
-            let (mut open, mut live) = (open.clone(), live);
+            let mut open = open.clone();
             use_side_effect(move || {
                 let scanned = scan.read().clone();
                 if let Some(contents) = scanned {
                     scan.set(None);
-                    live.set(false);
-                    open(contents);
+                    open(contents, true);
                 }
             });
         }
@@ -218,8 +229,6 @@ impl Component for PayScreen {
             .cross_align(Alignment::center())
             .child(Viewfinder {
                 size: VIEWFINDER,
-                live: live(),
-                toggle: Some(live),
             })
             .child(
                 label()
@@ -233,7 +242,7 @@ impl Component for PayScreen {
                     .placeholder("cop://… · shop.example.com · fedimint… · fed1…")
                     .on_submit({
                         let mut open = open.clone();
-                        move |text: String| open(text)
+                        move |text: String| open(text, false)
                     }),
             )
             .child(
@@ -260,7 +269,7 @@ impl Component for PayScreen {
                             .enabled(!input.read().trim().is_empty() && !busy())
                             .on_press({
                                 let mut open = open.clone();
-                                move |_| open(input.read().clone())
+                                move |_| open(input.read().clone(), false)
                             })
                             .child(if busy() { "Opening…" } else { "Open" }),
                     ),
