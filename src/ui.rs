@@ -245,12 +245,53 @@ pub fn loading(text: impl Into<String>) -> Rect {
 }
 
 pub fn notice(text: impl Into<String>, color: Color) -> Rect {
+    let text = text.into();
     rect()
+        .horizontal()
         .width(Size::fill())
+        .content(Content::flex())
+        .cross_align(Alignment::center())
+        .spacing(10.)
         .padding(12.)
         .corner_radius(12.)
         .background(color.with_a(36))
-        .child(label().font_size(14.).color(color).text(text.into()))
+        .child(
+            SelectableText::new()
+                .width(Size::flex(1.))
+                .font_size(14.)
+                .color(color)
+                .span(text.clone()),
+        )
+        // A failure's detail is the error, worth copying into a bug report.
+        .maybe_child((color == NEGATIVE).then(|| CopyButton { text }))
+}
+
+/// A small button that copies `text` to the clipboard and shows a check once it has.
+#[derive(PartialEq)]
+pub struct CopyButton {
+    pub text: String,
+}
+
+impl Component for CopyButton {
+    fn render(&self) -> impl IntoElement {
+        let mut copied = use_state(|| false);
+        let colors = palette();
+        let text = self.text.clone();
+        rect()
+            .padding(8.)
+            .corner_radius(99.)
+            .background(colors.surface_primary)
+            .cursor(CursorIcon::Pointer)
+            .on_press(move |_| {
+                let _ = Clipboard::set(text.clone());
+                copied.set(true);
+            })
+            .child(if copied() {
+                icon(lucide::check(), 16., POSITIVE)
+            } else {
+                icon(lucide::copy(), 16., ACCENT)
+            })
+    }
 }
 
 pub fn empty_state(text: &'static str) -> Rect {
