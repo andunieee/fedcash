@@ -176,6 +176,8 @@ impl Component for Shell {
     fn render(&self) -> impl IntoElement {
         let colors = palette();
         let insets = crate::insets::use_insets();
+        #[cfg(target_os = "android")]
+        crate::android::use_text_input();
         let wide = use_wide();
         let outlet = rect()
             .width(if wide { Size::flex(1.) } else { Size::fill() })

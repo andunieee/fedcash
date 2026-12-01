@@ -2759,6 +2759,7 @@ dependencies = [
  "fedimint-walletv2-client",
  "freya",
  "freya-cop",
+ "freya-core",
  "freya-hypereffect",
  "freya-winit",
  "getrandom 0.3.4",
