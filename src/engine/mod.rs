@@ -86,6 +86,7 @@ impl Engine {
                 db: home.db.clone(),
                 span: tracing::info_span!("fedcash"),
                 serve: true,
+                settle_interval: cassis_wallet::DEFAULT_SETTLE_INTERVAL,
             },
             Vec::new(),
         ))?;
@@ -120,6 +121,19 @@ impl Engine {
     /// The twelve words that recover the wallet's keys.
     pub fn recovery_phrase(&self) -> String {
         self.0.phrase.clone()
+    }
+
+    /// The endpoint order flows to `server` (an iroh id) go out from: the one the node talks to
+    /// it from, with the key it derives for that server.
+    pub fn peer_endpoint(&self, server: &str) -> freya_cop::EndpointFuture {
+        let node = self.0.node.clone();
+        let server = server.to_string();
+        Box::pin(async move {
+            let peer = server
+                .parse::<iroh::PublicKey>()
+                .map_err(|e| format!("endpoint id: {e}"))?;
+            Ok(node.peer_endpoint(&peer).await?.endpoint().clone())
+        })
     }
 
     /// The runtime, for what needs one of its own (the order flows).

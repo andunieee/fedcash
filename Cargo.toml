@@ -19,9 +19,10 @@ getrandom = "0.3"
 log = "0.4"
 freya-hypereffect = { path = "../freya-hypereffect" }
 freya-cop = "0.3.0"
+iroh = "1.0.3"
 hypereffect = { path = "../hypereffect/rust/hypereffect" }
-cassis-core = { git = "https://github.com/andunieee/cassis", rev = "91380cd118223c752e58921405e2e6b78d0814b2" }
-cassis-wallet = { git = "https://github.com/andunieee/cassis", rev = "91380cd118223c752e58921405e2e6b78d0814b2", default-features = false }
+cassis-core = { git = "https://github.com/andunieee/cassis", rev = "6ceb805597c0b7fa7c364c4bed516cd97a8eb130" }
+cassis-wallet = { git = "https://github.com/andunieee/cassis", rev = "6ceb805597c0b7fa7c364c4bed516cd97a8eb130", default-features = false }
 # The fedimint client stack with LNv2 direct HTLCs, at the revision Cassis is built against.
 fedimint-client = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
 fedimint-core = { git = "https://github.com/fedimint/fedimint", rev = "cf55fd9cdc61412bc079c8d00208e7fcc07a3948" }
