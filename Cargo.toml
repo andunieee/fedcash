@@ -7,20 +7,20 @@ repository = "https://github.com/andunieee/fedcash"
 publish = false
 
 [dependencies]
-freya = { version = "0.6.0-alpha.1", features = [
+freya = { version = "0.6.0-alpha.3", features = [
   "router",
   "material-design",
   "icons-lucide",
   "engine",
 ] }
-freya-winit = "0.6.0-alpha.1"
+freya-winit = "0.6.0-alpha.3"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 getrandom = "0.3"
 log = "0.4"
-freya-hypereffect = { path = "../freya-hypereffect" }
-freya-cop = "0.3.0"
+freya-hypereffect = "0.3.1"
+freya-cop = "0.4.1"
 iroh = "1.0.3"
-hypereffect = { path = "../hypereffect/rust/hypereffect" }
+hypereffect = "0.8.0"
 cassis-core = { git = "https://github.com/andunieee/cassis", rev = "6ceb805597c0b7fa7c364c4bed516cd97a8eb130" }
 cassis-wallet = { git = "https://github.com/andunieee/cassis", rev = "6ceb805597c0b7fa7c364c4bed516cd97a8eb130", default-features = false }
 # The fedimint client stack with LNv2 direct HTLCs, at the revision Cassis is built against.
@@ -51,9 +51,9 @@ env_logger = "0.11"
 android_logger = "0.15"
 jni = "0.22"
 # Already built by Freya; its events hand the soft keyboard's text to inputs.
-freya-core = "=0.6.0-alpha.1"
+freya-core = "=0.6.0-alpha.3"
 rqrr = { version = "0.11", default-features = false }
-winit = { version = "0.30.12", features = ["android-native-activity", "rwh_06"] }
+winit = { version = "0.31.0-beta.4", features = ["android-native-activity"] }
 
 [dev-dependencies]
 rqrr = { version = "0.11", default-features = false }
@@ -71,8 +71,3 @@ path = "src/main.rs"
 librocksdb-sys = { opt-level = 3 }
 secp256k1 = { opt-level = 3 }
 
-# freya-cop from crates.io must share the local hypereffect.
-[patch.crates-io]
-freya-hypereffect = { path = "../freya-hypereffect" }
-freya-cop = { path = "../freya-cop" }
-hypereffect = { path = "../hypereffect/rust/hypereffect" }

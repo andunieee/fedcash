@@ -201,7 +201,7 @@ impl Component for FederationRow {
                             .on_press({
                                 let invite = federation.invite.clone();
                                 move |_| {
-                                    let _ = Clipboard::set(invite.clone());
+                                    Clipboard::set_text_deferred(invite.clone());
                                     copied.set(true);
                                 }
                             })

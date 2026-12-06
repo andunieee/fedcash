@@ -16,34 +16,35 @@ const RAIL: f32 = 232.;
 pub fn wallet_theme(dark: bool) -> Theme {
     let mut theme = if dark { dark_theme() } else { light_theme() };
     theme.name = if dark { "dark" } else { "light" };
-    theme.colors = if dark {
-        ColorsSheet {
-            primary: ACCENT,
-            secondary: Color::from_rgb(40, 80, 150),
-            tertiary: Color::from_rgb(58, 112, 205),
-            background: Color::from_rgb(13, 14, 22),
-            surface_primary: Color::from_rgb(42, 44, 62),
-            surface_secondary: Color::from_rgb(25, 27, 40),
-            surface_tertiary: Color::from_rgb(19, 20, 31),
-            border: Color::from_rgb(44, 46, 64),
-            text_secondary: Color::from_rgb(150, 152, 175),
-            text_highlight: ACCENT,
-            ..DARK_COLORS
-        }
+    let colors: &[(ColorRole, Color)] = if dark {
+        &[
+            (ColorRole::Primary, ACCENT),
+            (ColorRole::Secondary, Color::from_rgb(40, 80, 150)),
+            (ColorRole::Tertiary, Color::from_rgb(58, 112, 205)),
+            (ColorRole::Background, Color::from_rgb(13, 14, 22)),
+            (ColorRole::SurfacePrimary, Color::from_rgb(42, 44, 62)),
+            (ColorRole::SurfaceSecondary, Color::from_rgb(25, 27, 40)),
+            (ColorRole::SurfaceTertiary, Color::from_rgb(19, 20, 31)),
+            (ColorRole::Border, Color::from_rgb(44, 46, 64)),
+            (ColorRole::TextSecondary, Color::from_rgb(150, 152, 175)),
+            (ColorRole::TextHighlight, ACCENT),
+        ]
     } else {
-        ColorsSheet {
-            primary: ACCENT,
-            secondary: Color::from_rgb(40, 80, 150),
-            tertiary: Color::from_rgb(58, 112, 205),
-            background: Color::from_rgb(243, 244, 250),
-            surface_primary: Color::from_rgb(218, 220, 235),
-            surface_secondary: Color::WHITE,
-            surface_tertiary: Color::from_rgb(232, 234, 245),
-            text_secondary: Color::from_rgb(98, 100, 125),
-            text_highlight: ACCENT,
-            ..LIGHT_COLORS
-        }
+        &[
+            (ColorRole::Primary, ACCENT),
+            (ColorRole::Secondary, Color::from_rgb(40, 80, 150)),
+            (ColorRole::Tertiary, Color::from_rgb(58, 112, 205)),
+            (ColorRole::Background, Color::from_rgb(243, 244, 250)),
+            (ColorRole::SurfacePrimary, Color::from_rgb(218, 220, 235)),
+            (ColorRole::SurfaceSecondary, Color::WHITE),
+            (ColorRole::SurfaceTertiary, Color::from_rgb(232, 234, 245)),
+            (ColorRole::TextSecondary, Color::from_rgb(98, 100, 125)),
+            (ColorRole::TextHighlight, ACCENT),
+        ]
     };
+    for &(role, color) in colors {
+        theme.set_var(role.key(), color);
+    }
     theme
 }
 
@@ -179,9 +180,11 @@ impl Component for Shell {
         #[cfg(target_os = "android")]
         crate::android::use_text_input();
         let wide = use_wide();
+        let pan = crate::insets::use_keyboard_pan(insets);
         let outlet = rect()
             .width(if wide { Size::flex(1.) } else { Size::fill() })
             .height(if wide { Size::fill() } else { Size::flex(1.) })
+            .offset_y(-pan)
             .child(Outlet::<Route>::new());
 
         let rail = rect()
@@ -264,12 +267,8 @@ impl Component for Shell {
             .padding((insets.top, insets.right, insets.bottom, insets.left))
             .child(if wide { rail } else { rect() })
             .child(outlet)
-            // Over the keyboard the tabs would only take room from the field being typed in.
-            .child(if wide || insets.keyboard {
-                rect()
-            } else {
-                tabs
-            })
+            // The keyboard covers the tabs, see `use_keyboard_pan`.
+            .child(if wide { rect() } else { tabs })
     }
 }
 

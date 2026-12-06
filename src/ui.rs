@@ -20,8 +20,34 @@ pub const MAX_CONTENT: f32 = 1040.;
 /// The widest a form (keypad, inputs) gets.
 pub const MAX_FORM: f32 = 520.;
 
-pub fn palette() -> ColorsSheet {
-    get_theme_or_default().read().colors.clone()
+/// The theme colors this wallet draws with.
+#[derive(Clone, Copy)]
+pub struct Palette {
+    pub background: Color,
+    pub border: Color,
+    pub primary: Color,
+    pub surface_primary: Color,
+    pub surface_secondary: Color,
+    pub surface_tertiary: Color,
+    pub text_placeholder: Color,
+    pub text_primary: Color,
+    pub text_secondary: Color,
+}
+
+pub fn palette() -> Palette {
+    let theme = get_theme_or_default();
+    let theme = theme.read();
+    Palette {
+        background: theme.color(ColorRole::Background),
+        border: theme.color(ColorRole::Border),
+        primary: theme.color(ColorRole::Primary),
+        surface_primary: theme.color(ColorRole::SurfacePrimary),
+        surface_secondary: theme.color(ColorRole::SurfaceSecondary),
+        surface_tertiary: theme.color(ColorRole::SurfaceTertiary),
+        text_placeholder: theme.color(ColorRole::TextPlaceholder),
+        text_primary: theme.color(ColorRole::TextPrimary),
+        text_secondary: theme.color(ColorRole::TextSecondary),
+    }
 }
 
 /// Whether the window is wide enough for the desktop layout. Screens using it render again
@@ -283,7 +309,7 @@ impl Component for CopyButton {
             .background(colors.surface_primary)
             .cursor(CursorIcon::Pointer)
             .on_press(move |_| {
-                let _ = Clipboard::set(text.clone());
+                Clipboard::set_text_deferred(text.clone());
                 copied.set(true);
             })
             .child(if copied() {
@@ -436,7 +462,7 @@ impl Component for QrCard {
                     .background(colors.surface_secondary)
                     .cursor(CursorIcon::Pointer)
                     .on_press(move |_| {
-                        let _ = Clipboard::set(data.clone());
+                        Clipboard::set_text_deferred(data.clone());
                         copied.set(true);
                     })
                     .child(
@@ -530,9 +556,11 @@ impl Component for PasteInput {
                             .width(Size::flex(1.))
                             .outline()
                             .on_press(move |_| {
-                                if let Ok(text) = Clipboard::get() {
-                                    value.set(text.trim().to_owned());
-                                }
+                                spawn(async move {
+                                    if let Ok(text) = Clipboard::get_text().await {
+                                        value.set(text.trim().to_owned());
+                                    }
+                                });
                             })
                             .child("Paste"),
                     )
