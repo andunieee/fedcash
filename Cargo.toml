@@ -6,6 +6,11 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/andunieee/fedcash"
 publish = false
 
+[features]
+# Build the wallet for mutinynet (a signet, with test money) instead of bitcoin mainnet: it then
+# only uses federations on signet, and refuses mainnet ones.
+mutinynet = []
+
 [dependencies]
 freya = { version = "0.6.0-alpha.3", features = [
   "router",

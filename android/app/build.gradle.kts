@@ -6,6 +6,8 @@ plugins {
 
 /** The ABIs to build the Rust library for: `-PrustAbis=arm64-v8a` keeps the release APK to phones. */
 val rustAbis = (findProperty("rustAbis") as String? ?: "arm64-v8a,x86_64").split(',').map { it.trim() }
+/** Cargo features of the Rust library: `-PrustFeatures=mutinynet` builds the Mutinynet wallet. */
+val rustFeatures = findProperty("rustFeatures") as String? ?: ""
 
 android {
     namespace = "dev.fedcash.wallet"
@@ -125,7 +127,8 @@ tasks.register<Exec>("buildRustLibrary") {
         "--platform", "26",
         "--link-libcxx-shared") +
         rustAbis.flatMap { listOf("-t", it) } +
-        listOf("build", "--lib", "--release"))
+        listOf("build", "--lib", "--release") +
+        (if (rustFeatures.isEmpty()) listOf() else listOf("--features", rustFeatures)))
 }
 
 tasks.named("preBuild") {

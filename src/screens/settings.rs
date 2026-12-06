@@ -1,7 +1,7 @@
 use freya::prelude::*;
 
 use crate::{
-    engine::{DEFAULT_RELAYS, display_relay, normalize_relay},
+    engine::{DEFAULT_RELAYS, NETWORK_NAME, display_relay, normalize_relay},
     ui::*,
 };
 
@@ -153,6 +153,13 @@ impl Component for SettingsScreen {
                         "About this wallet",
                         rect()
                             .width(Size::fill())
+                            // Only the test build says so: mainnet is what a wallet is for.
+                            .maybe_child(cfg!(feature = "mutinynet").then(|| {
+                                rect()
+                                    .width(Size::fill())
+                                    .child(kv_row("Network", format!("{NETWORK_NAME} (test money)")))
+                                    .child(divider())
+                            }))
                             .child(kv_row("Cassis node", engine.node_id()))
                             .child(divider())
                             .child(kv_row("Data", engine.data_dir().display().to_string())),

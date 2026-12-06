@@ -1,6 +1,10 @@
-# Run the desktop app.
+# Run the desktop app (bitcoin mainnet).
 desktop:
     cargo run
+
+# Run the desktop app built for mutinynet, which only uses signet federations.
+desktop-mutinynet:
+    cargo run --features mutinynet
 
 # Signed release APK in android/app/build/outputs/apk/release (uses the shared signing key when present).
 apk:

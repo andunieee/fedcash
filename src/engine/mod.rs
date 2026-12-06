@@ -10,6 +10,7 @@
 //! runtime (fedimint and iroh need one) through [`Engine::run`].
 
 mod cassis;
+mod chain;
 mod details;
 mod federations;
 mod fedimint;
@@ -28,6 +29,7 @@ use cassis_wallet::{Home, Node, NodeConfig};
 use store::Db;
 
 pub use cassis::{DEFAULT_RELAYS, PaymentNotes, PaymentOffer, display_relay, normalize_relay};
+pub use chain::NETWORK_NAME;
 pub use details::{FederationInfo, FederationStatus, Fee};
 pub use federations::{Deposit, FederationView, InviteInfo, Summary, is_invite, read_invite};
 pub use store::Status as TxStatus;

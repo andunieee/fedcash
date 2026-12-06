@@ -187,6 +187,7 @@ impl FedimintWallet {
             .get_first_module::<WalletClientModule>()
             .map_err(|e| format!("the federation has no walletv2 module: {e}"))?
             .get_network();
+        super::chain::check(chain)?;
         Ok(Self {
             network,
             client,

@@ -461,6 +461,10 @@ impl Engine {
                 .await
                 .map_err(|e| format!("cannot reach the network: {e:#}"))?;
             let config = download_config(&connectors, &invite).await?;
+            // Refused before joining, so a federation of another network leaves nothing behind.
+            if let Some(network) = super::chain::of_config(&config) {
+                super::chain::check(network)?;
+            }
             let name = config
                 .global
                 .federation_name()
