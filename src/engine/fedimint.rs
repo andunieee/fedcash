@@ -14,7 +14,10 @@
 //! Contract expirations count federation consensus blocks: [`secs_per_block`] of the federation's
 //! chain converts from Cassis's unix expiries.
 
-use std::{path::Path, str::FromStr, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap, fmt::Display, future::Future, path::Path, str::FromStr, sync::Arc,
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use bitcoin::hashes::{Hash, sha256};
@@ -22,11 +25,12 @@ use cassis_core::{
     Bytes32, Htlc, HtlcDescriptor, HtlcFunder, HtlcReceiver, HtlcRequest, InvoiceTarget,
     NetworkError, NetworkId, OutgoingHtlcs, OutgoingState, XOnlyPubKey, keys::Mnemonic, unix_now,
 };
-use fedimint_client::{Client, ClientHandleArc, RootSecret};
+use fedimint_client::{Client, ClientHandleArc, RootSecret, meta::MetaService};
 use fedimint_connectors::ConnectorRegistry;
 use fedimint_core::{
-    Amount, OutPoint, TransactionId,
+    Amount, OutPoint, PeerId, TransactionId,
     base32::{self, FEDIMINT_PREFIX},
+    config::ClientConfig,
     core::OperationId,
     db::Database,
     invite_code::InviteCode,
@@ -40,6 +44,7 @@ use fedimint_lnv2_client::{
     common::contracts::{OutgoingContract, PaymentImage},
     htlc::HtlcError,
 };
+use fedimint_meta_client::MetaModuleMetaSourceWithFallback;
 use fedimint_mintv2_client::{ECash, FinalReceiveOperationState, MintClientInit, MintClientModule};
 use fedimint_walletv2_client::{FinalSendOperationState, WalletClientInit, WalletClientModule};
 
@@ -58,6 +63,10 @@ const FUNDING_WAIT: Duration = Duration::from_secs(5);
 const SETTLE_WAIT: Duration = Duration::from_secs(60);
 /// How long a check waits for the federation to report a resolution.
 const RESOLUTION_WAIT: Duration = Duration::from_secs(2);
+/// How long the meta waits for the client's first fetch of it.
+const META_WAIT: Duration = Duration::from_secs(10);
+/// How long a question about the federation's state waits for its guardians to answer.
+const STATUS_WAIT: Duration = Duration::from_secs(15);
 
 /// Seconds per block of a federation's chain. Signet federations run on mutinynet, whose blocks
 /// come every 30 seconds: assuming ten minutes there would make contracts expire 20 times sooner
@@ -88,6 +97,17 @@ fn claim_key(x: &XOnlyPubKey) -> Result<secp256k1::PublicKey, NetworkError> {
     let mut compressed = [0x02; 33];
     compressed[1..].copy_from_slice(x.as_bytes());
     secp256k1::PublicKey::from_slice(&compressed).map_err(NetworkError::invalid)
+}
+
+/// What the guardians answer to `question`, or why they did not within [`STATUS_WAIT`].
+async fn answer<T, E: Display>(question: impl Future<Output = Result<T, E>>) -> Result<T, String> {
+    match tokio::time::timeout(STATUS_WAIT, question).await {
+        Ok(answer) => answer.map_err(|e| e.to_string()),
+        Err(_) => Err(format!(
+            "no answer within {} seconds",
+            STATUS_WAIT.as_secs()
+        )),
+    }
 }
 
 fn failed(error: HtlcError) -> NetworkError {
@@ -138,6 +158,11 @@ impl FedimintWallet {
         builder.with_module(MintClientInit);
         builder.with_module(LightningClientInit::default());
         builder.with_module(WalletClientInit);
+        // The meta its guardians agree on through the meta module, which they can change after
+        // setup (its name among it), else the one in the config.
+        builder.with_meta_service(MetaService::new(
+            <MetaModuleMetaSourceWithFallback>::default(),
+        ));
         let client = if joined {
             builder
                 .open(connectors, db, root_secret)
@@ -168,6 +193,74 @@ impl FedimintWallet {
             claim_keypair: claim_keypair(&seed),
             secs_per_block: secs_per_block(chain),
         })
+    }
+
+    /// The name of the federation its guardians last agreed on, if they did; `None` if the meta
+    /// has none, or could not be fetched in time.
+    pub(crate) async fn name(&self) -> Option<String> {
+        self.meta()
+            .await
+            .get("federation_name")?
+            .as_str()
+            .map(|name| name.trim().to_owned())
+            .filter(|name| !name.is_empty())
+    }
+
+    /// The meta its guardians agree on through the meta module, else the config's; empty if it
+    /// could not be fetched in time.
+    pub(crate) async fn meta(&self) -> BTreeMap<String, serde_json::Value> {
+        let meta = self.client.meta_service();
+        // The meta cached by the client may be older than its guardians' latest, so this waits
+        // for the fetch it makes when it opens.
+        let entries = async {
+            meta.wait_initialization().await;
+            meta.entries(self.client.db()).await
+        };
+        tokio::time::timeout(META_WAIT, entries)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+    }
+
+    pub(crate) async fn config(&self) -> ClientConfig {
+        self.client.config().await
+    }
+
+    /// The fedimintd version guardian `peer` runs, which it only tells when it is up.
+    pub(crate) async fn guardian_version(&self, peer: PeerId) -> Result<String, String> {
+        answer(self.client.api().fedimintd_version(peer)).await
+    }
+
+    /// How many consensus sessions the federation has run.
+    pub(crate) async fn session_count(&self) -> Result<u64, String> {
+        answer(self.client.api().session_count()).await
+    }
+
+    /// The bitcoin the federation holds on chain.
+    pub(crate) async fn reserves_sat(&self) -> Result<u64, String> {
+        answer(self.wallet()?.total_value())
+            .await
+            .map(|amount| amount.to_sat())
+    }
+
+    /// The bitcoin block height the guardians agree on.
+    pub(crate) async fn block_height(&self) -> Result<u64, String> {
+        answer(self.wallet()?.block_count()).await
+    }
+
+    /// The on-chain fee of a peg-in at the feerate the guardians agree on now.
+    pub(crate) async fn peg_in_fee_sat(&self) -> Result<u64, String> {
+        answer(self.wallet()?.receive_fee())
+            .await
+            .map(|amount| amount.to_sat())
+    }
+
+    /// The on-chain fee of a peg-out at the feerate the guardians agree on now.
+    pub(crate) async fn peg_out_fee_sat(&self) -> Result<u64, String> {
+        answer(self.wallet()?.send_fee())
+            .await
+            .map(|amount| amount.to_sat())
     }
 
     pub(crate) async fn balance_msat(&self) -> Result<u64, String> {

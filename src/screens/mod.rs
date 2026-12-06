@@ -1,5 +1,6 @@
 mod activity;
 mod ecash;
+mod federation;
 mod federations;
 mod home;
 mod onchain;
@@ -9,6 +10,7 @@ mod settings;
 
 pub use activity::*;
 pub use ecash::*;
+pub use federation::*;
 pub use federations::*;
 pub use home::*;
 pub use onchain::*;

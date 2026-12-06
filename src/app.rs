@@ -136,6 +136,8 @@ mod route {
             ReceiveEcash,
             #[route("/federations", FederationsScreen)]
             Federations,
+            #[route("/federations/:id", FederationScreen)]
+            Federation { id: String },
             #[route("/activity", ActivityScreen)]
             Activity,
             #[route("/pay", PayScreen)]
@@ -157,6 +159,7 @@ impl Route {
                 Route::Home
             }
             Route::Order => Route::Pay,
+            Route::Federation { .. } => Route::Federations,
             Route::Activity => Route::Home,
             other => other.clone(),
         }

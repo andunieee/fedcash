@@ -336,6 +336,20 @@ impl Engine {
         .await
     }
 
+    /// The federation `id` and its client, opened if it is not yet.
+    pub(crate) async fn opened(&self, id: &str) -> Result<(FederationView, Open), String> {
+        let federation = self
+            .0
+            .db
+            .federations()
+            .get(FederationKey(id.to_owned()))
+            .map_err(|e| e.to_string())?
+            .ok_or("this federation was removed")?;
+        let active = self.chosen().is_some_and(|f| f.id == federation.id);
+        let open = self.open(&federation).await?;
+        Ok((view(&federation, active), open))
+    }
+
     /// Keep what a federation holds, for the lists.
     fn note_balance(&self, id: &FederationKey, balance_sat: u64) {
         if let Ok(Some(mut row)) = self.0.db.federations().get(id.clone()) {
@@ -402,7 +416,26 @@ impl Engine {
         lock(&self.0.clients.open).insert(federation.id.clone(), open.clone());
         lock(&self.0.clients.errors).remove(&federation.id);
         self.resume_deposits(&open);
+        self.follow_name(&open);
         Ok(open)
+    }
+
+    /// Keep the name of `open` the one its guardians last agreed on: they can change it after
+    /// setup.
+    fn follow_name(&self, open: &Open) {
+        let (engine, open) = (self.clone(), open.clone());
+        self.0.runtime.spawn(async move {
+            let Some(name) = open.wallet.name().await else {
+                return;
+            };
+            let federations = engine.0.db.federations();
+            if let Ok(Some(mut row)) = federations.get(open.federation.id.clone()) {
+                if row.name != name {
+                    row.name = name;
+                    let _ = federations.upsert(&row);
+                }
+            }
+        });
     }
 
     /// Join the federation of an invite code and use it. A federation already joined is only
@@ -434,7 +467,7 @@ impl Engine {
                 .map(str::to_owned)
                 .filter(|n| !n.trim().is_empty())
                 .unwrap_or_else(|| format!("Federation {}", &id.0[..8]));
-            let row = Federation {
+            let mut row = Federation {
                 id,
                 invite: text,
                 name,
@@ -442,7 +475,10 @@ impl Engine {
                 joined_at: unix_now(),
             };
             // Saved once the client could join, so a federation that cannot be used is not listed.
-            engine.open(&row).await?;
+            let open = engine.open(&row).await?;
+            if let Some(name) = open.wallet.name().await {
+                row.name = name;
+            }
             engine
                 .0
                 .db

@@ -199,6 +199,18 @@ impl Component for FederationRow {
                             .width(Size::flex(1.))
                             .flat()
                             .on_press({
+                                let id = federation.id.clone();
+                                move |_| {
+                                    let _ = RouterContext::get().push(Route::Federation { id: id.clone() });
+                                }
+                            })
+                            .child("Details"),
+                    )
+                    .child(
+                        button()
+                            .width(Size::flex(1.))
+                            .flat()
+                            .on_press({
                                 let invite = federation.invite.clone();
                                 move |_| {
                                     Clipboard::set_text_deferred(invite.clone());
@@ -226,7 +238,8 @@ impl Component for FederationRow {
     }
 }
 
-/// Joins a federation by invite code, and uses it.
+/// Joins a federation by invite code, and uses it. An invite of a federation joined already only
+/// switches to it.
 #[derive(PartialEq)]
 pub struct JoinFederation;
 
@@ -241,6 +254,21 @@ impl Component for JoinFederation {
         });
         let mut busy = use_state(|| false);
         let mut error = use_state(|| None::<String>);
+        let joined = use_memo({
+            let engine = engine.clone();
+            move || {
+                let _ = refresh();
+                engine.federations().unwrap_or_default()
+            }
+        });
+        // The federation of the invite, if it is joined already.
+        let already = read_invite(&invite.read()).ok().and_then(|info| {
+            joined
+                .read()
+                .iter()
+                .find(|f| f.id == info.federation_id)
+                .cloned()
+        });
 
         let join = move |_| {
             let text = invite.read().trim().to_owned();
@@ -264,9 +292,29 @@ impl Component for JoinFederation {
         };
 
         // What the invite code says, while it is being joined and when that failed.
-        let info = (busy() || error.read().is_some())
+        let info = (already.is_none() && (busy() || error.read().is_some()))
             .then(|| read_invite(&invite.read()).ok())
             .flatten();
+        let in_use = already.as_ref().is_some_and(|f| f.active);
+        let (action, already) = match &already {
+            Some(f) if f.active => (
+                "Join".to_owned(),
+                Some(format!(
+                    "You already joined {}: it is the one in use.",
+                    f.name
+                )),
+            ),
+            Some(f) if busy() => (
+                "Switching…".to_owned(),
+                Some(format!("You already joined {}.", f.name)),
+            ),
+            Some(f) => (
+                format!("Use {}", f.name),
+                Some(format!("You already joined {}.", f.name)),
+            ),
+            None if busy() => ("Joining…".to_owned(), None),
+            None => ("Join".to_owned(), None),
+        };
 
         rect()
             .width(Size::fill())
@@ -279,11 +327,12 @@ impl Component for JoinFederation {
                 placeholder: "Invite code (fed1…)",
             })
             .maybe_child(info.map(invite_details))
+            .maybe_child(already.map(|text| notice(text, ACCENT)))
             .maybe_child(error.read().clone().map(|e| notice(e, NEGATIVE)))
             .child(
-                wide_button(if busy() { "Joining…" } else { "Join" })
+                wide_button(action)
                     .filled()
-                    .enabled(!busy() && !invite.read().trim().is_empty())
+                    .enabled(!busy() && !in_use && !invite.read().trim().is_empty())
                     .on_press(join),
             )
     }

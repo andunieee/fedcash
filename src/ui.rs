@@ -183,11 +183,16 @@ pub fn heading(text: &'static str) -> Label {
 
 /// A rounded surface with `rows` under each other, divided.
 pub fn card(rows: Vec<Rect>) -> Rect {
-    rect()
-        .width(Size::fill())
+    divided(rows)
         .padding((4., 14.))
         .corner_radius(16.)
         .background(palette().surface_secondary)
+}
+
+/// `rows` under each other, divided.
+pub fn divided(rows: Vec<Rect>) -> Rect {
+    rect()
+        .width(Size::fill())
         .children(rows.into_iter().enumerate().map(|(i, row)| {
             rect()
                 .width(Size::fill())

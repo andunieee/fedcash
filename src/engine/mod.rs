@@ -10,6 +10,7 @@
 //! runtime (fedimint and iroh need one) through [`Engine::run`].
 
 mod cassis;
+mod details;
 mod federations;
 mod fedimint;
 mod invoice;
@@ -27,6 +28,7 @@ use cassis_wallet::{Home, Node, NodeConfig};
 use store::Db;
 
 pub use cassis::{DEFAULT_RELAYS, PaymentNotes, PaymentOffer, display_relay, normalize_relay};
+pub use details::{FederationInfo, FederationStatus, Fee};
 pub use federations::{Deposit, FederationView, InviteInfo, Summary, is_invite, read_invite};
 pub use store::Status as TxStatus;
 pub use transactions::{TxKind, TxView};
@@ -47,6 +49,8 @@ struct Inner {
     node: Node,
     /// The clients of the federations joined.
     clients: federations::Clients,
+    /// What was last asked about the federations.
+    details: details::Cache,
 }
 
 impl Drop for Inner {
@@ -67,6 +71,9 @@ impl Engine {
     /// federations open in the background: see [`Engine::summary`].
     pub fn start(dir: &Path) -> Result<Self, String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+        // TLS connections made without a provider of their own (the federation icons, the
+        // relays Cassis routes are read from) panic when rustls has two to choose from.
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .worker_threads(3)
@@ -100,6 +107,7 @@ impl Engine {
             seed,
             node,
             clients: Default::default(),
+            details: Default::default(),
         }));
         engine
             .0
