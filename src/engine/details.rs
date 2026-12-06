@@ -107,14 +107,14 @@ pub struct FederationStatus {
 }
 
 /// The Cassis hops announced to and from a federation's network.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Routes {
     /// The Cassis nodes offering any of them.
     pub nodes: usize,
-    /// Hops paying into the federation: it can be paid from other networks through them.
-    pub hops_in: usize,
-    /// Hops paying out of it: it pays other networks through them.
-    pub hops_out: usize,
+    /// The networks hops pay into the federation from: it can be paid from them.
+    pub from: Vec<String>,
+    /// The networks hops pay out of it to: it pays them.
+    pub to: Vec<String>,
 }
 
 impl Engine {
@@ -180,7 +180,16 @@ impl Engine {
                 block_height: height.ok(),
                 peg_in_fee_sat: peg_in.ok(),
                 peg_out_fee_sat: peg_out.ok(),
-                routes: routes.ok().map(|all| routes_of(&all, &open.network)),
+                routes: routes.ok().map(|all| {
+                    routes_of(&all, &open.network, |network| {
+                        engine
+                            .0
+                            .clients
+                            .on_network(network)
+                            .map(|o| o.federation.name)
+                            .unwrap_or_else(|| network_label(network))
+                    })
+                }),
                 checked_at: unix_now(),
             };
             lock(&engine.0.details.statuses).insert(id, (Instant::now(), status.clone()));
@@ -236,22 +245,58 @@ impl Engine {
     }
 }
 
-/// The hops of `announcements` to and from `network`. Cassis matches networks by their id, the
-/// invite code included, so hops announced for the federation under another invite code are not
-/// counted: payments would not take them either.
-fn routes_of(announcements: &[RouteAnnouncement], network: &NetworkId) -> Routes {
+/// The hops of `announcements` to and from `network`, the networks at their other ends called
+/// by `name`. Cassis matches networks by their id, the invite code included, so hops announced
+/// for the federation under another invite code are not counted: payments would not take them
+/// either.
+fn routes_of(
+    announcements: &[RouteAnnouncement],
+    network: &NetworkId,
+    name: impl Fn(&NetworkId) -> String,
+) -> Routes {
     let hops: Vec<_> = announcements
         .iter()
         .filter(|hop| hop.from == *network || hop.to == *network)
         .collect();
+    let names = |ends: &mut dyn Iterator<Item = &NetworkId>| {
+        let mut names: Vec<String> = ends.map(&name).collect();
+        names.sort();
+        names.dedup();
+        names
+    };
     Routes {
         nodes: hops
             .iter()
             .map(|hop| hop.node_pubkey)
             .collect::<HashSet<_>>()
             .len(),
-        hops_in: hops.iter().filter(|hop| hop.to == *network).count(),
-        hops_out: hops.iter().filter(|hop| hop.from == *network).count(),
+        from: names(
+            &mut hops
+                .iter()
+                .filter(|hop| hop.to == *network)
+                .map(|hop| &hop.from),
+        ),
+        to: names(
+            &mut hops
+                .iter()
+                .filter(|hop| hop.from == *network)
+                .map(|hop| &hop.to),
+        ),
+    }
+}
+
+/// How a network is called when it is not a federation of the wallet: the host of a network
+/// served at one (a cashu mint, an Ark operator), the start of a federation's invite code, or its
+/// kind (`liquid`, ...).
+fn network_label(network: &NetworkId) -> String {
+    match (network.kind(), network.param().filter(|p| !p.is_empty())) {
+        ("fedimint", Some(invite)) if invite.chars().count() > 12 => {
+            let start: String = invite.chars().take(12).collect();
+            format!("Federation {start}…")
+        }
+        ("fedimint", Some(invite)) => format!("Federation {invite}"),
+        (_, Some(host)) => host.to_owned(),
+        (kind, None) => kind.to_owned(),
     }
 }
 
@@ -347,7 +392,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn counts_the_hops_of_a_network() {
+    fn names_the_networks_of_the_hops() {
         let ours = NetworkId::parse("fedimint::fed1qours").unwrap();
         let theirs = NetworkId::parse("liquid").unwrap();
         let hop = |node: u8, from: &NetworkId, to: &NetworkId| RouteAnnouncement {
@@ -363,22 +408,26 @@ mod tests {
             test_money: false,
         };
         let other = NetworkId::parse("fedimint::fed1qother").unwrap();
+        let mint = NetworkId::parse("cashu::mint.example.com").unwrap();
         let routes = routes_of(
             &[
                 hop(1, &ours, &theirs),
                 hop(1, &theirs, &ours),
                 hop(2, &theirs, &ours),
+                hop(2, &mint, &ours),
                 hop(3, &theirs, &other),
             ],
             &ours,
+            network_label,
         );
         assert_eq!(
             routes,
             Routes {
                 nodes: 2,
-                hops_in: 2,
-                hops_out: 1
+                from: vec!["liquid".into(), "mint.example.com".into()],
+                to: vec!["liquid".into()],
             }
         );
+        assert_eq!(network_label(&other), "Federation fed1qother");
     }
 }

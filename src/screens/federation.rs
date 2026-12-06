@@ -83,13 +83,14 @@ fn about(info: &FederationInfo) -> Rect {
 
     let mut details = vec![
         kv_row("Balance here", fmt::sats(info.federation.balance_sat)),
-        kv_row("Federation ID", fmt::short(&info.federation.id)),
+        // Cut short where the row ends, but selected and copied whole.
+        kv_row("Federation ID", info.federation.id.clone()),
     ];
     details.push(kv_row(
         "Guardians",
         format!("{}, {} must agree", info.guardians.len(), info.threshold),
     ));
-    details.push(kv_row("Modules", info.modules.join(", ")));
+    details.push(tags_row("Modules", &info.modules));
     details.push(kv_row("Consensus version", info.consensus_version.clone()));
     if let Some(tos) = &info.tos_url {
         details.push(kv_row("Terms of service", tos.clone()));
@@ -180,7 +181,7 @@ fn now(
                 .count();
             let sats = |n: Option<u64>| n.map(fmt::sats).unwrap_or_else(unknown);
             let count = |n: Option<u64>| n.map(fmt::group_thousands).unwrap_or_else(unknown);
-            let rows = vec![
+            let mut rows = vec![
                 kv_row(
                     "Guardians online",
                     format!("{online} of {}", info.guardians.len()),
@@ -190,19 +191,15 @@ fn now(
                 kv_row("Peg-out fee now", sats(status.peg_out_fee_sat)),
                 kv_row("Block height", count(status.block_height)),
                 kv_row("Consensus sessions", count(status.sessions)),
-                kv_row(
-                    "Cassis routes",
-                    status
-                        .routes
-                        .map(|r| {
-                            format!(
-                                "{} nodes, {} hops in, {} out",
-                                r.nodes, r.hops_in, r.hops_out
-                            )
-                        })
-                        .unwrap_or_else(unknown),
-                ),
             ];
+            match &status.routes {
+                Some(routes) => rows.extend([
+                    kv_row("Cassis nodes", routes.nodes.to_string()),
+                    tags_row("Paid from", &routes.from),
+                    tags_row("Pays to", &routes.to),
+                ]),
+                None => rows.push(kv_row("Cassis routes", unknown())),
+            }
             let guardians = info
                 .guardians
                 .iter()
@@ -351,5 +348,91 @@ impl Component for FederationIcon {
             }
             _ => badge().into_element(),
         }
+    }
+}
+
+/// A name and a few short values, each a tag, at the end of the row like a value, and wrapping
+/// onto more lines as they need.
+fn tags_row(key: impl Into<String>, tags: &[String]) -> Rect {
+    let colors = palette();
+    rect()
+        .horizontal()
+        .width(Size::fill())
+        .padding((10., 0.))
+        .spacing(12.)
+        .child(label().color(colors.text_secondary).text(key.into()))
+        .child(if tags.is_empty() {
+            label()
+                .width(Size::flex(1.))
+                .text_align(TextAlign::End)
+                .text("None")
+                .into_element()
+        } else {
+            Tags {
+                tags: tags.to_vec(),
+            }
+            .into_element()
+        })
+}
+
+/// Tags laid out in lines that end at the right, the first tags on the first line. A wrapping
+/// rect would start each line at the left, so the lines are broken here, from the measured widths
+/// of the tags and of the room they have.
+#[derive(PartialEq)]
+struct Tags {
+    tags: Vec<String>,
+}
+
+impl Component for Tags {
+    fn render(&self) -> impl IntoElement {
+        const GAP: f32 = 6.;
+        let colors = palette();
+        let mut room = use_state(|| f32::INFINITY);
+        let mut widths = use_state(Vec::<f32>::new);
+
+        // Unmeasured yet, a tag takes no room: one frame later it is measured.
+        let mut lines: Vec<Vec<usize>> = Vec::new();
+        let mut used = 0.;
+        for i in 0..self.tags.len() {
+            let width = widths.read().get(i).copied().unwrap_or(0.);
+            match lines.last_mut() {
+                Some(line) if used + GAP + width <= room() => {
+                    line.push(i);
+                    used += GAP + width;
+                }
+                _ => {
+                    lines.push(vec![i]);
+                    used = width;
+                }
+            }
+        }
+
+        rect()
+            .width(Size::flex(1.))
+            .spacing(GAP)
+            .cross_align(Alignment::end())
+            .on_sized(move |e: Event<SizedEventData>| room.set_if_modified(e.area.width()))
+            .children(lines.into_iter().map(|line| {
+                rect()
+                    .horizontal()
+                    .spacing(GAP)
+                    .children(line.into_iter().map(|i| {
+                        rect()
+                            .key(self.tags[i].clone())
+                            .on_sized(move |e: Event<SizedEventData>| {
+                                let width = e.area.width();
+                                if widths.peek().get(i) != Some(&width) {
+                                    let mut widths = widths.write();
+                                    if widths.len() <= i {
+                                        widths.resize(i + 1, 0.);
+                                    }
+                                    widths[i] = width;
+                                }
+                            })
+                            .child(pill(self.tags[i].clone(), colors.text_primary))
+                            .into_element()
+                    }))
+                    .into_element()
+            }))
     }
 }
