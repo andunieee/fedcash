@@ -126,10 +126,14 @@ The desktop packages are built on their own OS: `just deb`, `just rpm` and `just
 Requirements: Android SDK with API 36, an NDK (27 by default in the justfile), `cargo-ndk`, and the `aarch64-linux-android` / `x86_64-linux-android` Rust targets.
 
 ```sh
-just android       # build the APK and install it on connected devices
-just apk           # release APK in android/app/build/outputs/apk/release
+just android       # build the mainnet APK and install it on connected devices
+just android mutinynet  # the same for the Mutinynet (signet, test money) build
+just apk           # release APK in android/app/build/outputs/apk/<network>/release
+just apk mutinynet # the Mutinynet release APK
 just android-lib   # only cross-compile the library
 ```
+
+The Android app comes in two flavors: `mainnet` (`Fedcash`, `dev.fedcash.wallet`) and `mutinynet` (`Fedcash Mutinynet`, `dev.fedcash.wallet.mutinynet`). Their names and application ids differ, so both can be installed side by side, and the Mutinynet build turns on the `mutinynet` Cargo feature.
 
 The APK uses the release key when one is configured: the `ANDROID_KEYSTORE_*` environment variables, a signing properties file named by `ANDROID_SIGNING_PROPERTIES` or `FEDCASH_SIGNING`, `android/keystore.properties`, or the shared `~/android-release/signing.properties`. Both build types are signed with it, so a local debug APK can update a release one; without any of them the debug key is used. RocksDB needs `libc++_shared.so`, which cargo-ndk copies next to the library.
 

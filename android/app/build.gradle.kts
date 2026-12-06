@@ -1,4 +1,15 @@
+import java.io.File
 import java.util.Properties
+import javax.inject.Inject
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
 
 plugins {
     alias(libs.plugins.android.application)
@@ -6,8 +17,15 @@ plugins {
 
 /** The ABIs to build the Rust library for: `-PrustAbis=arm64-v8a` keeps the release APK to phones. */
 val rustAbis = (findProperty("rustAbis") as String? ?: "arm64-v8a,x86_64").split(',').map { it.trim() }
-/** Cargo features of the Rust library: `-PrustFeatures=mutinynet` builds the Mutinynet wallet. */
-val rustFeatures = findProperty("rustFeatures") as String? ?: ""
+
+/** The Android SDK and NDK the Rust library is built with. */
+val sdkHome = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT") ?: ""
+/** The newest platform installed: a build script of a dependency reads its android.jar. */
+val sdkJar = File(sdkHome, "platforms").listFiles()
+    ?.filter { File(it, "android.jar").isFile }
+    ?.maxByOrNull { it.name.substringAfter("android-").substringBefore('.').toIntOrNull() ?: 0 }
+    ?.let { "${it.path}/android.jar" } ?: ""
+val sdkNdk = System.getenv("ANDROID_NDK_HOME") ?: ""
 
 android {
     namespace = "dev.fedcash.wallet"
@@ -42,6 +60,24 @@ android {
         ndk {
             abiFilters += rustAbis
         }
+    }
+
+    // The wallet for real bitcoin, and the test wallet for Mutinynet (signet). They are separate apps so both can be
+    // installed side by side, and so an update of one can never replace the other.
+    flavorDimensions += "network"
+    productFlavors {
+        create("mainnet") {
+            dimension = "network"
+        }
+        create("mutinynet") {
+            dimension = "network"
+            applicationIdSuffix = ".mutinynet"
+        }
+    }
+
+    // The Rust library is generated per variant (the flavors differ by Cargo features), not read from here.
+    sourceSets.getByName("main") {
+        jniLibs.directories.clear()
     }
 
     packaging {
@@ -108,31 +144,64 @@ android {
     }
 }
 
-// RocksDB (the fedimint client's database) is C++ linked against libc++_shared, which is
-// copied next to the library.
-tasks.register<Exec>("buildRustLibrary") {
-    workingDir("../..")
-    val androidHome = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT") ?: ""
-    environment("ANDROID_HOME", androidHome)
-    // The newest platform installed: a build script of a dependency reads its android.jar.
-    val jar = File("$androidHome/platforms").listFiles()?.filter { File(it, "android.jar").isFile }
-        ?.maxByOrNull { it.name.substringAfter("android-").substringBefore('.').toIntOrNull() ?: 0 }
-    environment("ANDROID_JAR", "${jar}/android.jar")
-    // aws-lc-sys (through iroh's TLS) looks for the NDK under these names.
-    val ndk = System.getenv("ANDROID_NDK_HOME") ?: ""
-    environment("ANDROID_NDK_ROOT", ndk)
-    environment("ANDROID_NDK", ndk)
-    commandLine(listOf("cargo", "ndk",
-        "-o", "android/app/src/main/jniLibs/",
-        "--platform", "26",
-        "--link-libcxx-shared") +
-        rustAbis.flatMap { listOf("-t", it) } +
-        listOf("build", "--lib", "--release") +
-        (if (rustFeatures.isEmpty()) listOf() else listOf("--features", rustFeatures)))
+/**
+ * Runs cargo-ndk for one variant into a directory of its own: the mainnet and Mutinynet libraries differ by Cargo
+ * features, so they cannot share an output (or be built in one Gradle run otherwise).
+ *
+ * RocksDB (the fedimint client's database) is C++ linked against libc++_shared, which cargo-ndk copies next to the
+ * library.
+ */
+abstract class BuildRustLibrary : DefaultTask() {
+    @get:Input abstract val features: ListProperty<String>
+    @get:Input abstract val abis: ListProperty<String>
+    @get:Input abstract val androidHome: Property<String>
+    @get:Input abstract val androidJar: Property<String>
+    @get:Input abstract val ndkHome: Property<String>
+    @get:Internal abstract val projectDir: DirectoryProperty
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @get:Inject abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun build() {
+        val libraryDir = outputDir.get().asFile
+        libraryDir.mkdirs()
+        execOperations.exec {
+            workingDir(projectDir.get().asFile)
+            environment("ANDROID_HOME", androidHome.get())
+            // The newest platform installed: a build script of a dependency reads its android.jar.
+            environment("ANDROID_JAR", androidJar.get())
+            // aws-lc-sys (through iroh's TLS) looks for the NDK under these names.
+            environment("ANDROID_NDK_ROOT", ndkHome.get())
+            environment("ANDROID_NDK", ndkHome.get())
+            commandLine(listOf("cargo", "ndk",
+                "-o", libraryDir.absolutePath,
+                "--platform", "26",
+                "--link-libcxx-shared") +
+                abis.get().flatMap { listOf("-t", it) } +
+                listOf("build", "--lib", "--release") +
+                features.get().flatMap { listOf("--features", it) })
+        }
+    }
 }
 
-tasks.named("preBuild") {
-    dependsOn("buildRustLibrary")
+// Each variant gets its own Cargo build: the Mutinynet flavor turns on the `mutinynet` feature.
+androidComponents {
+    onVariants { variant ->
+        val flavor = variant.productFlavors.single { it.first == "network" }.second
+        val task = tasks.register<BuildRustLibrary>(
+            "buildRustLibrary${variant.name.replaceFirstChar { it.uppercaseChar() }}"
+        ) {
+            features.set(if (flavor == "mutinynet") listOf("mutinynet") else emptyList())
+            abis.set(rustAbis)
+            androidHome.set(sdkHome)
+            androidJar.set(sdkJar)
+            ndkHome.set(sdkNdk)
+            projectDir.set(rootProject.projectDir.parentFile)
+            outputDir.set(layout.buildDirectory.dir("rustJniLibs/${variant.name}"))
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(task, BuildRustLibrary::outputDir)
+    }
 }
 
 dependencies {

@@ -6,8 +6,9 @@ desktop:
 desktop-mutinynet:
     cargo run --features mutinynet
 
-# Signed release APK in android/app/build/outputs/apk/release (uses the shared signing key when present).
-apk:
+# Signed release APK in android/app/build/outputs/apk/<network>/release (uses the shared signing key when present).
+# The network is `mainnet` (the default) or `mutinynet`.
+apk network="mainnet":
     #!/usr/bin/env bash
     set -euo pipefail
 
@@ -15,7 +16,12 @@ apk:
     export ANDROID_SDK_ROOT="$ANDROID_HOME"
     export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.2.12479018}"
 
-    ./android/gradlew -p android :app:assembleRelease
+    case "{{network}}" in
+        mainnet) flavor=Mainnet ;;
+        mutinynet) flavor=Mutinynet ;;
+        *) echo "unknown network: {{network}} (use mainnet or mutinynet)" >&2; exit 1 ;;
+    esac
+    ./android/gradlew -p android ":app:assemble${flavor}Release"
 
 # Build the Android library only, to check that it compiles for Android.
 android-lib:
@@ -29,7 +35,8 @@ android-lib:
     cargo ndk -t arm64-v8a --platform 26 --link-libcxx-shared -o android/app/src/main/jniLibs build --lib --release
 
 # Build the Android app and install it on every connected adb device.
-android:
+# The network is `mainnet` (the default) or `mutinynet`.
+android network="mainnet":
     #!/usr/bin/env bash
     set -euo pipefail
 
@@ -40,9 +47,14 @@ android:
 
     rustup target add aarch64-linux-android x86_64-linux-android
 
-    ./android/gradlew -p android assembleDebug
+    case "{{network}}" in
+        mainnet) flavor=Mainnet ;;
+        mutinynet) flavor=Mutinynet ;;
+        *) echo "unknown network: {{network}} (use mainnet or mutinynet)" >&2; exit 1 ;;
+    esac
+    ./android/gradlew -p android ":app:assemble${flavor}Debug"
 
-    apk="android/app/build/outputs/apk/debug/app-debug.apk"
+    apk="android/app/build/outputs/apk/${flavor,,}/debug/app-${flavor,,}-debug.apk"
     if [[ ! -f "$apk" ]]; then
         echo "APK not found: $apk" >&2
         exit 1

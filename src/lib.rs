@@ -14,7 +14,7 @@ mod skin;
 mod state;
 mod ui;
 
-pub use app::app;
+pub use app::{APP_NAME, app};
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]

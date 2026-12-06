@@ -158,7 +158,7 @@ class MainActivity : NativeActivity() {
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             bindCamera()
         } else {
-            nativeOnCameraError("Fedcash needs the camera to scan. Allow it in the app's settings.")
+            nativeOnCameraError("${getString(R.string.app_name)} needs the camera to scan. Allow it in the app's settings.")
         }
     }
 

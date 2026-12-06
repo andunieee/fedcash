@@ -87,7 +87,7 @@ fn welcome() -> Rect {
             label()
                 .font_size(22.)
                 .font_weight(FontWeight::BOLD)
-                .text("Welcome to Fedcash"),
+                .text(format!("Welcome to {}", crate::APP_NAME)),
         )
         .child(
             label()

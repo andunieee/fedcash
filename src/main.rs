@@ -5,7 +5,7 @@ fn main() {
     launch(
         LaunchConfig::new().with_window(
             WindowConfig::new(fedcash::app)
-                .with_title("Fedcash")
+                .with_title(fedcash::APP_NAME)
                 .with_size(1000., 760.),
         ),
     )

@@ -7,6 +7,13 @@ use crate::{
     ui::{ACCENT, NEGATIVE, icon, notice, palette, use_wide},
 };
 
+/// The app's name: the test build says which network it is for, so the two are told apart on screen.
+pub const APP_NAME: &str = if cfg!(feature = "mutinynet") {
+    "Fedcash Mutinynet"
+} else {
+    "Fedcash"
+};
+
 /// Extra breathing room under the nav tabs. On Android the system bar insets are
 /// applied as padding on the root element, so no extra space is needed.
 const BOTTOM_INSET: f32 = if cfg!(target_os = "android") { 0. } else { 6. };
@@ -216,7 +223,7 @@ impl Component for Shell {
                         label()
                             .font_size(20.)
                             .font_weight(FontWeight::BOLD)
-                            .text("Fedcash"),
+                            .text(APP_NAME),
                     ),
             )
             .children(TABS.map(|(route, name, glyph)| {

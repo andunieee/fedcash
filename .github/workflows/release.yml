@@ -233,9 +233,9 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          (cd android && ./gradlew :app:assembleRelease -PrustAbis=arm64-v8a)
+          (cd android && ./gradlew :app:assembleMainnetRelease -PrustAbis=arm64-v8a)
           mkdir -p dist
-          cp android/app/build/outputs/apk/release/*.apk "dist/fedcash-android-v${VERSION}.apk"
+          cp android/app/build/outputs/apk/mainnet/release/app-mainnet-release.apk "dist/fedcash-android-v${VERSION}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
